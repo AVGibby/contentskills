@@ -1,8 +1,8 @@
 import type { Metadata } from 'next';
-import { Studio } from './studio';
+import { BrandsList } from './brands-list';
 
-export const metadata: Metadata = { title: 'Brand Studio' };
+export const metadata: Metadata = { title: 'Brand Studios — ContentSkills' };
 
-export default function StudioPage() {
-  return <Studio />;
+export default function StudioListPage() {
+  return <BrandsList />;
 }

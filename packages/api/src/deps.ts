@@ -50,6 +50,7 @@ export function makeDeps(infra: {
   const secrets = makeSecretService({ db: infra.db, secretsKey: infra.secretsKey });
   const settings = makeSettingsService(infra.db);
   const music = makeMusicService({ db: infra.db, storage: infra.storage });
+  const studio = makeStudioService({ db: infra.db, storage: infra.storage, catalog: catalog, assetsUrl: infra.libraryAssetsUrl?.replace(/\/+$/, '') ?? null });
   const projects = makeProjectService({
     store: makeProjectStore(infra.db),
     catalog,
@@ -59,6 +60,7 @@ export function makeDeps(infra: {
     stylesFor: (userId) => settings.listStyles(userId),
     musicFor: (userId) => music.names(userId),
     linkFor: (key) => infra.storage.createDownloadUrl(key, 3600),
+    brandsFor: studio.projectBrands,
     hasOpenStoryboardNotes: async (projectId) =>
       Boolean(await infra.db.selectFrom('review_marks').select('number').where('project_id', '=', projectId).where('stage', '=', 'storyboard').where('status', '!=', 'done').limit(1).executeTakeFirst()),
   });
@@ -78,7 +80,7 @@ export function makeDeps(infra: {
     settings,
     secrets,
     music,
-    studio: makeStudioService({ db: infra.db, storage: infra.storage, catalog: catalog, assetsUrl: infra.libraryAssetsUrl?.replace(/\/+$/, '') ?? null }),
+    studio,
     brand: makeBrandService({ db: infra.db, storage: infra.storage, queue: infra.queue }),
     themeFiles: makeThemeFileService({ db: infra.db, storage: infra.storage, allowCode: infra.allowCustomCode === true, allowPython: infra.allowThemePython === true }),
   };

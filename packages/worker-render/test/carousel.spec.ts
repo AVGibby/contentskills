@@ -29,10 +29,14 @@ const runCommand: RunCommand = async (command, { onOutput }) => {
 };
 const deps = (): JobDeps => ({ db, storage, pipelineDir, cacheDir: join(pipelineDir, '.cache'), runCommand, log: { info: () => {}, error: () => {} } });
 
-async function put(owner: string, path: string, text: string) {
-  const key = `users/${owner}/brand/${path}`;
+async function put(owner: string, path: string, text: string, brandSlug = 'default') {
+  const key = brandSlug === 'default' ? `users/${owner}/brand/${path}` : `users/${owner}/brands/${brandSlug}/${path}`;
   storage.put(key, text);
-  await db.insertInto('brand_files').values({ owner_id: owner, path, storage_key: key, content_type: 'application/json', status: 'ready', bytes: text.length }).onConflict((c) => c.columns(['owner_id', 'path']).doNothing()).execute();
+  await db
+    .insertInto('brand_files')
+    .values({ owner_id: owner, brand_slug: brandSlug, path, storage_key: key, content_type: 'application/json', status: 'ready', bytes: text.length })
+    .onConflict((c) => c.columns(['owner_id', 'brand_slug', 'path']).doNothing())
+    .execute();
 }
 const queue = async (input: Record<string, unknown>) =>
   (await db.insertInto('jobs').values({ owner_id: USER, project_id: null, kind: 'carousel', revision: 0, input: JSON.stringify(input) }).returning('id').executeTakeFirstOrThrow()).id;

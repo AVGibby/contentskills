@@ -1,7 +1,8 @@
-import type { Approval, CheckResult, Project, ProjectSummary } from '@contentskills/api-schema';
+import type { Approval, CheckResult, Project, ProjectBrand, ProjectSummary } from '@contentskills/api-schema';
 import { checkProject, outlineOf, type ThemeLookup } from '@contentskills/engine';
 import type { CatalogIndex } from '@contentskills/library';
 import type { ProjectActivity, JsonObject, ProjectRecord, ProjectStore } from './project-store';
+import type { ProjectBrandLookup } from './studio.service';
 
 export const MAX_PROJECTS = 500;
 
@@ -57,9 +58,15 @@ const text = (value: unknown) => (typeof value === 'string' && value.trim() ? va
 
 const QUIET: ProjectActivity = { openNotes: 0, working: false, failed: false };
 
-const summaryOf = (record: ProjectRecord, activity: ProjectActivity = QUIET, preview: ProjectSummary['preview'] = null): ProjectSummary => ({
+const summaryOf = (
+  record: ProjectRecord,
+  activity: ProjectActivity = QUIET,
+  preview: ProjectSummary['preview'] = null,
+  brand: ProjectBrand | null = null,
+): ProjectSummary => ({
   activity,
   preview,
+  brand,
   name: record.name,
   title: text(record.storyboard.title),
   kind: record.storyboard.footage ? 'footage' : 'shots',
@@ -72,6 +79,31 @@ const summaryOf = (record: ProjectRecord, activity: ProjectActivity = QUIET, pre
   createdAt: record.createdAt,
   updatedAt: record.updatedAt,
 });
+
+const escapeRegExp = (value: string) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+const brandOf = (record: ProjectRecord, lookup: ProjectBrandLookup | undefined): ProjectBrand | null => {
+  if (!lookup) return null;
+  const linked = lookup.byProject.get(record.name);
+  if (linked) return linked;
+  const explicit = text(record.storyboard.brand)?.toLowerCase();
+  if (explicit) {
+    const match = lookup.brands.find((entry) => entry.slug === explicit);
+    if (match) return { slug: match.slug, displayName: match.displayName, accent: match.accent, avatar: match.avatar };
+  }
+  if (lookup.brands.length === 0) return null;
+  const haystack = `${record.name}\n${JSON.stringify(record.storyboard)}`.toLowerCase();
+  for (const entry of lookup.brands) {
+    const handle = entry.handle.trim().replace(/^@+/, '').toLowerCase();
+    if (handle.length >= 3 && new RegExp(`@${escapeRegExp(handle)}(?:[^a-z0-9_]|$)`, 'i').test(haystack)) {
+      return { slug: entry.slug, displayName: entry.displayName, accent: entry.accent, avatar: entry.avatar };
+    }
+    if (entry.slug.length >= 4 && new RegExp(`(?:^|[^a-z0-9])${escapeRegExp(entry.slug)}(?:$|[^a-z0-9])`, 'i').test(haystack)) {
+      return { slug: entry.slug, displayName: entry.displayName, accent: entry.accent, avatar: entry.avatar };
+    }
+  }
+  return null;
+};
 
 export function makeProjectService(deps: {
   store: ProjectStore;
@@ -90,6 +122,8 @@ export function makeProjectService(deps: {
   hasOpenStoryboardNotes?: (projectId: string) => Promise<boolean>;
   /** A small JSON file a job left in the project (the cut's record, the face track), or null. */
   readJson?: (projectId: string, path: string) => Promise<Record<string, unknown> | null>;
+  /** Brand Studios and their linked projects for this user, to show brand avatars on videos. */
+  brandsFor?: (userId: string) => Promise<ProjectBrandLookup>;
 }): ProjectService {
   const previewOf = async (file: { kind: 'video' | 'image'; key: string } | undefined): Promise<ProjectSummary['preview']> =>
     file && deps.linkFor ? { kind: file.kind, url: await deps.linkFor(file.key) } : null;
@@ -126,10 +160,15 @@ export function makeProjectService(deps: {
     const outline = checked.problems.length === 0
       ? outlineOf(record.storyboard, { voice, words: Array.isArray(words?.words) ? (words.words as unknown[]) : [] })
       : { duration: null, sections: [], lanes: [] };
+    const [activity, previews, brands] = await Promise.all([
+      store.activity(userId, record.id),
+      store.previews(userId, record.id),
+      deps.brandsFor?.(userId),
+    ]);
     return {
       t: 'ok',
       project: {
-        ...summaryOf(record, (await store.activity(userId, record.id)).get(record.id), await previewOf((await store.previews(userId, record.id)).get(record.id))),
+        ...summaryOf(record, activity.get(record.id), await previewOf(previews.get(record.id)), brandOf(record, brands)),
         storyboard: record.storyboard,
         plan: record.plan,
         check: checked,
@@ -157,8 +196,13 @@ export function makeProjectService(deps: {
 
   return {
     async list(userId) {
-      const [records, activity, previews] = await Promise.all([store.list(userId), store.activity(userId), store.previews(userId)]);
-      return Promise.all(records.map(async (record) => summaryOf(record, activity.get(record.id), await previewOf(previews.get(record.id)))));
+      const [records, activity, previews, brands] = await Promise.all([
+        store.list(userId),
+        store.activity(userId),
+        store.previews(userId),
+        deps.brandsFor?.(userId),
+      ]);
+      return Promise.all(records.map(async (record) => summaryOf(record, activity.get(record.id), await previewOf(previews.get(record.id)), brandOf(record, brands))));
     },
 
     async get(userId, name) {

@@ -273,6 +273,19 @@ button.mantine-Card-root:hover {
 .cs-vid:hover::after {
   opacity: 1;
 }
+.cs-vid-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+.cs-vid-avatar {
+  margin-top: 1px;
+  flex: none;
+}
+.cs-vid-body {
+  min-width: 0;
+  flex: 1;
+}
 .cs-vid b {
   display: -webkit-box;
   -webkit-line-clamp: 2;
@@ -978,6 +991,10 @@ button.mantine-Card-root:hover {
 }
 .cs-post:hover {
   background: var(--cs-hover);
+}
+.cs-post:focus-visible {
+  outline: 2px solid var(--cs-accent);
+  outline-offset: 2px;
 }
 .cs-post[data-current] {
   border-color: var(--cs-ink);

@@ -171,9 +171,25 @@ export interface MusicBedsTable {
   created_at: Timestamp;
 }
 
+export interface BrandsTable {
+  id: Generated<string>;
+  owner_id: string;
+  slug: string;
+  workspace_slug: string;
+  display_name: string;
+  handle: Generated<string>;
+  description: Generated<string>;
+  accent: Generated<string>;
+  brand_brief: string | null;
+  is_default: Generated<boolean>;
+  created_at: Timestamp;
+  updated_at: Timestamp;
+}
+
 export interface BrandFilesTable {
   id: Generated<string>;
   owner_id: string;
+  brand_slug: Generated<string>;
   path: string;
   storage_key: string;
   content_type: string;
@@ -192,6 +208,7 @@ export interface UserStylesTable {
 }
 
 export interface Database {
+  brands: BrandsTable;
   user_styles: UserStylesTable;
   brand_files: BrandFilesTable;
   music_beds: MusicBedsTable;

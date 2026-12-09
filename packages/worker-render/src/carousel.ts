@@ -7,6 +7,7 @@ import type { JobDeps } from './run-job';
 
 const TEXT = /^(references|raw-videos|style|weeks)(\/[A-Za-z0-9_][A-Za-z0-9_-]{0,80}){0,4}\/[A-Za-z0-9_][A-Za-z0-9_.-]{0,76}\.json$/;
 const FOLDER = /^(weeks|style)(\/[A-Za-z0-9_][A-Za-z0-9_-]{0,80}){1,4}$/;
+const BRAND = /^[a-z0-9][a-z0-9-]{0,40}$/;
 /** The open-source carousel renderer, beside the pipeline's own scripts. */
 const SCRIPT = '../skills/personal-brand-os/scripts/render-carousel.mjs';
 
@@ -17,13 +18,14 @@ const SCRIPT = '../skills/personal-brand-os/scripts/render-carousel.mjs';
  */
 export async function runCarouselJob(deps: JobDeps, job: Selectable<JobsTable>, finish: (status: 'succeeded' | 'failed', fields: { error?: string | null; files?: string[]; log?: string }) => Promise<unknown>): Promise<void> {
   const { db, storage } = deps;
-  const input = job.input as { style?: unknown; slides?: unknown; out?: unknown };
+  const input = job.input as { style?: unknown; slides?: unknown; out?: unknown; brand?: unknown };
+  const brandSlug = typeof input.brand === 'string' && BRAND.test(input.brand) ? input.brand : 'default';
   if (typeof input.style !== 'string' || typeof input.slides !== 'string' || typeof input.out !== 'string' || !TEXT.test(input.style) || !TEXT.test(input.slides) || !FOLDER.test(input.out)) {
     return void (await finish('failed', { error: 'This carousel job names a file outside the brand workspace.' }));
   }
   const out = input.out;
   const keyOf = async (path: string) =>
-    (await db.selectFrom('brand_files').select('storage_key').where('owner_id', '=', job.owner_id).where('path', '=', path).where('status', '=', 'ready').executeTakeFirst())?.storage_key ?? null;
+    (await db.selectFrom('brand_files').select('storage_key').where('owner_id', '=', job.owner_id).where('brand_slug', '=', brandSlug).where('path', '=', path).where('status', '=', 'ready').executeTakeFirst())?.storage_key ?? null;
   const [styleKey, slidesKey] = [await keyOf(input.style), await keyOf(input.slides)];
   if (!styleKey || !slidesKey) return void (await finish('failed', { error: `There is no file at ${styleKey ? input.slides : input.style} in the brand workspace any more.` }));
 
@@ -48,19 +50,19 @@ export async function runCarouselJob(deps: JobDeps, job: Selectable<JobsTable>, 
     const paths: string[] = [];
     for (const name of names) {
       const path = `${out}/${name}`;
-      const key = `users/${job.owner_id}/brand/${path}`;
+      const key = brandSlug === 'default' ? `users/${job.owner_id}/brand/${path}` : `users/${job.owner_id}/brands/${brandSlug}/${path}`;
       const file = join(made, name);
       await storage.uploadFrom(key, file, 'image/png');
       const values = { status: 'ready' as const, bytes: (await stat(file)).size };
       await db
         .insertInto('brand_files')
-        .values({ owner_id: job.owner_id, path, storage_key: key, content_type: 'image/png', ...values })
-        .onConflict((conflict) => conflict.columns(['owner_id', 'path']).doUpdateSet({ ...values, updated_at: new Date() }))
+        .values({ owner_id: job.owner_id, brand_slug: brandSlug, path, storage_key: key, content_type: 'image/png', ...values })
+        .onConflict((conflict) => conflict.columns(['owner_id', 'brand_slug', 'path']).doUpdateSet({ ...values, updated_at: new Date() }))
         .execute();
       paths.push(path);
     }
     // A shorter deck leaves no slide of the longer one behind.
-    const before = await db.selectFrom('brand_files').select(['id', 'path', 'storage_key']).where('owner_id', '=', job.owner_id).where('path', 'like', `${out.replace(/[\\%_]/g, '\\$&')}/slide-%`).execute();
+    const before = await db.selectFrom('brand_files').select(['id', 'path', 'storage_key']).where('owner_id', '=', job.owner_id).where('brand_slug', '=', brandSlug).where('path', 'like', `${out.replace(/[\\%_]/g, '\\$&')}/slide-%`).execute();
     const stale = before.filter((row) => /\/slide-\d+\.png$/.test(row.path) && row.path.slice(0, row.path.lastIndexOf('/')) === out && !paths.includes(row.path));
     if (stale.length > 0) {
       await storage.remove(stale.map((row) => row.storage_key));
