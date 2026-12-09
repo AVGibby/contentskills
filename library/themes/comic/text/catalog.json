@@ -117,7 +117,7 @@
       "name": "Lower third",
       "group": "Overlays",
       "piece": "text/lower-third",
-      "description": "A lopsided name slab pops out from a point, a dark plate drops out under it and both letter themselves on.",
+      "description": "A lopsided name slab pops out from a point, a dark plate drops out under it and both letter themselves on. Props: name, role, y (top edge), x (left edge, default 60), width (widest the name sets, default 760), accent, roleColor (the line under the name, default white).",
       "over": true
     },
     {
