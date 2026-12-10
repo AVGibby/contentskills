@@ -1,0 +1,84 @@
+# ContentSkills Code Chat Notes
+
+Last updated: 2026-12-09  
+Repo: `D:\Dev\contentskills` · Remote `origin`: `https://AVGibby@github.com/AVGibby/contentskills.git` · `upstream`: `https://github.com/blotato/contentskills`
+
+---
+
+## What's Merged on `main`
+
+All 5 branches from the Dec 9 work have been merged into `main`, verified (`typecheck` 13/13, `build` 5/5, `api` 119/119, `mcp-server` 16/16, `library` 5/5, `engine` 13/13, `queue` 6/6, `shared` 4/4, `preview` 10/10, `machine-lock.spec.ts` 6/6, `pipeline:sync` 35 files), and pushed to `origin/main`:
+
+1. `feature/windows-hide-child-consoles` (`134cd1b`) — Windows hidden child console windows + `taskkill /t /f` timeout cleanup.
+2. `feature/brand-studio-multi-brand` (`18614ab`) — Multi-brand studios (`workspace_slug`, `brand_slug`), Weekly board publish time & storyboard links/thumbnails, `<BrandAvatar>`, `SKILL.md`, `layout.tsx` hydration fix.
+3. `feature/voice-chatterbox` (`973ea31`) — Kokoro v1.0 fallback, `voice.pronounce` override support (`DEFAULT_PRONOUNCE = {}`), standalone `voice_chatterbox.py` + `voice_align.py`. (Gold Foil Ape already migrated its 10 IPA terms to `D:\Dev\content-brands\gold-foil-ape\voice\pronounce.json`.)
+4. `feature/theme-pieces-dec` (`a53d418`) — December pieces across `comic`, `minimal`, `tech`, and `ui/claude` + regenerated `packages/library/src/catalog.gen.json`.
+5. `fix/machine-wide-render-lock` (`0e7e3b1`) — Machine-wide `~/.contentskills/render.lock`, `--status` / `--run` CLI, single-lane local queue, and 15 locked pipeline scripts.
+
+### Backup & Worktree State
+- Safety backup branches preserved on `origin`:
+  - `backup/2026-12-09-live-working-tree` (`638d86b`) — exact snapshot of all 48 pre-merge live working-tree files.
+  - `backup/v1-before-v2` (`a48f898`, local) — pre-v2 backup.
+- Temporary worktrees under `D:\Dev\contentskills-wt\` and the 5 merged feature branches are still intact until you explicitly approve cleanup.
+- Untracked local backup file `style/profile.json.bak-2026-12-09` was left untouched on disk.
+
+---
+
+## Branches in Flight
+
+- None currently open (ready to start Known Issue #2 or next requested item on a fresh branch off `main`).
+
+---
+
+## External Script Usage — Machine-Wide Render Lock (Live on `main`)
+
+Every ContentSkills render (web app, MCP, approve-and-make, and pipeline scripts) shares one machine-wide lock at `~/.contentskills/render.lock` (waiters tracked in `~/.contentskills/render.waiters/`).
+
+Brand repos running their own FFmpeg/Python jobs (such as Quadratic06's `tools/make_short.py` or `render_guard.py`) can join the exact same queue:
+
+```powershell
+# Check who holds the lock and who is waiting (plain text; exit 0 = free, exit 1 = busy)
+node D:\Dev\contentskills\pipeline\lock.mjs --status
+
+# Wait in line (45 min default, prints a waiting line every minute), run command, release on exit/crash
+node D:\Dev\contentskills\pipeline\lock.mjs --run --project q06-short-01 -- python tools/make_short.py
+```
+
+Python wrapper example:
+
+```python
+import subprocess, sys
+
+LOCK = r"D:\Dev\contentskills\pipeline\lock.mjs"
+
+subprocess.run(
+    ["node", LOCK, "--run", "--project", "q06-short-01", "--", sys.executable, "tools/make_short.py"],
+    check=True,
+)
+```
+
+---
+
+## Known Issues & Requests From Brand Chats
+
+### Completed
+- ~~1. **Machine-wide render lock:**~~ Merged on `main` via `fix/machine-wide-render-lock` (`0e7e3b1`).
+
+### Open Backlog (each gets its own branch)
+2. **Dec 9 server crashes (ports 4100 / 3000 / 4000 refused connections twice):** Investigate logs (likely OOM or concurrent render crash — mitigated by #1) and add persistent crash/process logging if missing.
+3. **Unsaved approvals during server failure:** Projects approved while the server was failing showed "not approved" after restart; web UI should surface an explicit error when an approval fails to save.
+4. **Approve-only option / render queuing:** Both approve buttons currently trigger renders immediately (now safely queued by #1 instead of crashing). Consider adding an "Approve only" option.
+5. **Auto-retry on "Could not connect to Chrome" during frame drawing:** A transient Chrome connection error succeeded on retry; add automatic retry for that step.
+6. **Explicit/required `brand` in brand-writing MCP tools:** `contentskills_save_brand_brief` (and related brand-writing tools) currently default to the primary brand when `brand` is omitted, risking accidental writes to the wrong brand.
+7. **`contentskills_save_storyboard` revision parameter mismatch:** `get_project` tells agents to "pass its revision when saving", but `contentskills_save_storyboard` accepts no `revision` parameter. Either accept and enforce optimistic revision checks, or fix the tool description.
+8. **Per-brand style profile (`style/profile.json`):** `style/profile.json` is currently a single app-wide "my style" file (mostly Gold Foil Ape's rules). Look at moving per-brand style into each brand's Brand Studio workspace so brands don't share one profile.
+
+### Reference: Gold Foil Ape IPA Pronunciations (Migrated 2026-12-09)
+All 10 entries removed from `pipeline/voice.py` `DEFAULT_PRONOUNCE` now live in `D:\Dev\content-brands\gold-foil-ape\voice\pronounce.json`:
+`pokemon`, `pokémon`, `pikachu`, `applin`, `greninja`, `terastal`, `beehiiv`, `tcg`, `sar`, `easttcg`.
+
+### Other Known Issues
+- **Pre-existing Windows-only test failures in `@contentskills/worker-render` (inherited from `upstream/main` `9db6bf1`):**
+  1. `test/carousel.spec.ts`: fails `expect(job.log).not.toContain(tmpdir())` because Windows temp paths with backslashes aren't scrubbed in the log output.
+  2. `test/run-job.spec.ts`: `ran[0].seen.settings` is `null` on Windows.
+- **`.claude/skills` on Windows:** Tracked as a symlink (`120000 -> ../skills`) in git, but exists as an NTFS `ReparsePoint` on disk with `core.symlinks=false`. Currently marked `git update-index --assume-unchanged .claude/skills` locally so git merges work cleanly without touching the symlink.
