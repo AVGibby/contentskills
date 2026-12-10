@@ -15,6 +15,7 @@ All 5 branches from the Dec 9 work have been merged into `main`, verified (`type
 4. `feature/theme-pieces-dec` (`a53d418`) — December pieces across `comic`, `minimal`, `tech`, and `ui/claude` + regenerated `packages/library/src/catalog.gen.json`.
 5. `fix/machine-wide-render-lock` (`0e7e3b1`) — Machine-wide `~/.contentskills/render.lock`, `--status` / `--run` CLI, single-lane local queue, and 15 locked pipeline scripts.
 6. `update/upstream-2026-12-09` (`c1b5ccc`) — Synced 22 upstream commits (`9db6bf1..5a5e131`: `newsprint` and `phosphor` themes, 14 edit effects, caption safe-zone/shrink fixes, checker fixes, `lean-make` stock-render guard + temp dir, music-bed fix, settings page MCP URL fix); regenerated `catalog.gen.json` (20 themes, 3036 items).
+7. `feature/render-queue-ui` (`6fa9ccc`) — DB-ordered render queue (`queue_order`), `/queue` web UI + live sidebar badge, drag-and-drop + Top/↑/↓ reordering, queued & running job cancellation (`AbortSignal` process-tree kill), MCP tools (`contentskills_get_render_queue`, `contentskills_reorder_render_queue`, `contentskills_cancel_job`), and 1–4 allowable concurrent renders dial (Select → Apply → Confirm) backed by multi-slot `pipeline/lock.mjs` + `.pipeline-slot-N`.
 
 ### Backup & Worktree State
 - Safety backup branches preserved on `origin`:
@@ -27,9 +28,7 @@ All 5 branches from the Dec 9 work have been merged into `main`, verified (`type
 
 ## Branches in Flight
 
-- **`feature/render-queue-ui`** (worktree: `D:\Dev\contentskills-wt\render-queue-ui`) — Render queue visibility, reordering, cancellation (queued & running), MCP tools (`contentskills_get_render_queue`, `contentskills_reorder_render_queue`, `contentskills_cancel_job`), and allowable concurrent renders dial (1–4, default 1, Select → Apply → Confirm) backed by multi-slot `pipeline/lock.mjs` + `.pipeline-slot-N` run folders.
-  - Needs at merge: 1 additive DB migration (`20261209000000_job_queue_order.sql`, runs automatically on local startup), `npm.cmd run pipeline:sync`, and a server restart.
-  - Tests: `typecheck` 13/13, `build` 5/5 (with `/queue`), `api` 121/121 (including `queue.spec.ts`), `mcp-server` 16/16, `machine-lock.spec.ts` 8/8.
+- None currently open (ready for Known Issue #2 or next backlog item on a fresh branch off `main`).
 
 ---
 

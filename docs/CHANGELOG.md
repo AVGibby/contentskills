@@ -2,7 +2,7 @@
 
 All notable local changes to this fork (`AVGibby/contentskills`) on top of `upstream/main` (`9db6bf1`) are recorded here.
 
-## [Unreleased — `feature/render-queue-ui`]
+## [2026-12-09] — Render Queue UI, MCP Controls & Concurrency Dial (`feature/render-queue-ui`, `6fa9ccc`) — Merged to `main`
 - Added `queue_order` column & index on `public.jobs` (`supabase/migrations/20261209000000_job_queue_order.sql`) and replaced the local FIFO Promise chain in `packages/local/src/index.ts` with a DB-ordered, multi-slot worker pool that re-reads priority order right before claiming each job.
 - Upgraded `pipeline/lock.mjs` to support configurable concurrent render slots (`1..4`, default `1`, persisted in `~/.contentskills/render.config.json`), `exclusiveSlot` pooling with isolated `.pipeline-slot-N` run folders, and safe dial-down draining.
 - Added queue endpoints (`GET /v1/queue`, `PUT /v1/queue/order`, `POST /v1/jobs/:id/cancel`, `PUT /v1/queue/settings`) and `AbortSignal` process-tree cancellation in `packages/worker-render` so both queued and actively running renders can be cancelled cleanly.
