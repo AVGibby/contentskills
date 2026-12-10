@@ -2,6 +2,18 @@
 
 All notable local changes to this fork (`AVGibby/contentskills`) on top of `upstream/main` (`9db6bf1`) are recorded here.
 
+## [Unreleased — `update/upstream-2026-12-09`]
+- Merged 22 upstream commits (`9db6bf1..5a5e131`):
+  - Two new base themes: `newsprint` and `phosphor` (`#88`), plus their skills.
+  - 14 new edit effects: 7 2D effects (`layers`, `sunset`, `scrapbook`, `neon`, `slice`, `city`, `schedule`, `#84`) and 7 3D effects (`claw`, `inflate`, `unbox`, `shatter`, `castle`, `origami`, `domino`, `#92`).
+  - Caption safe-zone fixes across base themes (`#97`, `#99`, `#100`) and automatic shrinking when captions exceed the safe zone (`#102`).
+  - Storyboard checker improvements for malformed list entries and unknown candidate fields (`#90`, `#94`, `#95`, `#98`).
+  - `pipeline/lean-make.mjs`: unique temp dir + guard preventing overwriting stock `out/cut.mp4` / `out/final.mp4` (`#32`), combined with our `lockRender(project)`.
+  - `pipeline/sounds.py`: music bed now audible under footage with no voice (`#101`); `pipeline/theme-test.mjs` step reporting (`#57`).
+  - `packages/web` Settings page: real MCP connect URL on hosts that keep `MCP_URL` secret (`#103`) + custom connection name (`580c937`).
+  - Skills updates (`personal-brand-os` description under 1,024 chars `#96`, `generate` ledger & animate fixes `#56`/`#58`, `setup` & docs `#77`/`#86`/`#87`).
+- Regenerated `packages/library/src/catalog.gen.json` (20 themes, 3036 items, keeping our December pieces + Brand Studio `SKILL.md`).
+
 ## [2026-12-09] — Merged to `main`
 
 ### Machine-Wide Render Lock (`fix/machine-wide-render-lock`, `0e7e3b1`)

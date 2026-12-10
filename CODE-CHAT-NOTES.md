@@ -26,7 +26,9 @@ All 5 branches from the Dec 9 work have been merged into `main`, verified (`type
 
 ## Branches in Flight
 
-- None currently open (ready to start Known Issue #2 or next requested item on a fresh branch off `main`).
+- **`update/upstream-2026-12-09`** (worktree: `D:\Dev\contentskills-wt\upstream-2026-12-09`) — merges 22 upstream commits (`9db6bf1..5a5e131`, including `newsprint` and `phosphor` themes, 14 new edit effects, caption safe-zone/shrink fixes, storyboard checker fixes, `lean-make` stock-render guard + temp dir, music-bed fix, settings page MCP URL fix). Waiting for approval to merge into `main` and restart.
+  - Resolved 2 conflicts: `pipeline/lean-make.mjs` (kept upstream `guardOut()` + our `await lockRender(project)`) and `packages/library/src/catalog.gen.json` (regenerated via `npm.cmd run library:build` → 20 themes, 3036 items).
+  - Tests: `typecheck` 13/13, `build` 5/5, `api` 120/120, `mcp-server` 16/16, `engine` 19/19, `queue` 6/6, `shared` 4/4, `preview` 10/10, `machine-lock.spec.ts` 6/6; 2 pre-existing Windows-only `worker-render` failures + **1 new upstream Windows-only CRLF test failure** in `packages/library/test/library.spec.ts:51` (`^---\n` regex vs `\r\n` in `SKILL.md`).
 
 ---
 
