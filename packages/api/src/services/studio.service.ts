@@ -33,7 +33,7 @@ export interface UpdateBrandInput {
 
 export interface ProjectBrandLookup {
   byProject: Map<string, ProjectBrand>;
-  brands: (ProjectBrand & { handle: string })[];
+  brands: (ProjectBrand & { handle: string; workspaceSlug: string })[];
 }
 
 export interface StudioService {
@@ -602,7 +602,7 @@ export function makeStudioService(deps: { db: Db; storage: ObjectStorage; catalo
       }
 
       const brandByWorkspace = new Map<string, ProjectBrand>();
-      const brands: (ProjectBrand & { handle: string })[] = await Promise.all(
+      const brands: (ProjectBrand & { handle: string; workspaceSlug: string })[] = await Promise.all(
         rows.map(async (row) => {
           const avatarKey = avatarKeyByWorkspace.get(row.workspace_slug);
           const info: ProjectBrand = {
@@ -612,7 +612,7 @@ export function makeStudioService(deps: { db: Db; storage: ObjectStorage; catalo
             avatar: avatarKey ? await storage.createDownloadUrl(avatarKey, 3600) : null,
           };
           brandByWorkspace.set(row.workspace_slug, info);
-          return { ...info, handle: row.handle };
+          return { ...info, handle: row.handle, workspaceSlug: row.workspace_slug };
         }),
       );
 

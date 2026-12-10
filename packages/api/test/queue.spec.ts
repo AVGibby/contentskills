@@ -90,4 +90,45 @@ describe('render queue API', () => {
     expect((await h.api.jobs.updateSettings({ body: { maxConcurrent: 5 } })).status).toBe(400);
     expect((await h.api.jobs.updateSettings({ body: { maxConcurrent: 1 } }))).toMatchObject({ ok: true, data: { maxConcurrent: 1 } });
   });
+
+  it('resolves the right brand on carousel queue jobs even when a legacy default-workspace brand is no longer primary', async () => {
+    // Seed User A's legacy primary brand (workspace_slug = 'default') and then promote a second brand to primary.
+    await h.api.settings.updateBrandBrief({ body: { brief: '# Brand\n**Display Name:** Legacy Studio\n**Locked Handle:** `@legacystudio`\n' } });
+    const initialBrands = await h.api.brand.listBrands();
+    expect(initialBrands.ok && initialBrands.data.brands[0]?.slug).toBe('legacystudio');
+
+    expect((await h.api.brand.createBrand({ body: { slug: 'acme-studio', displayName: 'Acme Studio', handle: '@acmestudio' } })).ok).toBe(true);
+    expect((await h.api.brand.setPrimaryBrand({ params: { slug: 'acme-studio' } })).ok).toBe(true);
+
+    // Write carousel inputs into Legacy Studio (whose workspace_slug is still 'default') and start a carousel render.
+    expect(
+      (await h.api.brand.writeText({
+        body: { brand: 'legacystudio', path: 'style/carousels/clean/style.json', text: '{"name":"Clean"}' },
+      })).ok,
+    ).toBe(true);
+    expect(
+      (await h.api.brand.writeText({
+        body: { brand: 'legacystudio', path: 'weeks/2026-12-07/01-mon/slides.json', text: '{"slides":[]}' },
+      })).ok,
+    ).toBe(true);
+
+    const started = await h.api.brand.renderCarousel({
+      body: {
+        brand: 'legacystudio',
+        style: 'style/carousels/clean/style.json',
+        slides: 'weeks/2026-12-07/01-mon/slides.json',
+        out: 'weeks/2026-12-07/01-mon',
+      },
+    });
+    expect(started.ok).toBe(true);
+    if (!started.ok) return;
+
+    const queue = await h.api.jobs.queue();
+    expect(queue.ok).toBe(true);
+    if (!queue.ok) return;
+    const carouselItem = queue.data.queued.find((j) => j.id === started.data.id);
+    expect(carouselItem?.brand?.slug).toBe('legacystudio');
+    expect(carouselItem?.brand?.displayName).toBe('Legacy Studio');
+    expect(carouselItem?.projectTitle).toBe('Legacy Studio carousel');
+  });
 });

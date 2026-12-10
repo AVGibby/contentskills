@@ -31,11 +31,18 @@ export async function runCarouselJob(deps: JobDeps, job: Selectable<JobsTable>, 
 
   const scratch = await mkdtemp(join(tmpdir(), 'contentskills-carousel-'));
   let output = '';
-  const beat = setInterval(() => void db.updateTable('jobs').set({ heartbeat_at: new Date() }).where('id', '=', job.id).execute().catch(() => undefined), 10_000);
+  const beat = setInterval(() => void db.updateTable('jobs').set({ heartbeat_at: new Date() }).where('id', '=', job.id).where('status', '=', 'running').execute().catch(() => undefined), 10_000);
+  const finishCancelled = async (log: string) => {
+    await finish('failed', { log, error: 'Cancelled while rendering.' });
+    await db.updateTable('jobs').set({ step: null, ...(log ? { log } : {}) }).where('id', '=', job.id).where('status', '=', 'failed').execute().catch(() => undefined);
+  };
   try {
-    await db.updateTable('jobs').set({ step: 'Drawing the slides' }).where('id', '=', job.id).execute();
+    await db.updateTable('jobs').set({ step: 'Drawing the slides' }).where('id', '=', job.id).where('status', '=', 'running').execute();
     await storage.downloadTo(styleKey, join(scratch, 'style.json'));
     await storage.downloadTo(slidesKey, join(scratch, 'slides.json'));
+    if (deps.signal?.aborted) {
+      return void (await finishCancelled('Stopped: cancelled by user.'));
+    }
     const made = join(scratch, 'out');
     const exitCode = await deps.runCommand(
       { label: 'Drawing the slides', script: SCRIPT, args: ['--style', join(scratch, 'style.json'), '--slides', join(scratch, 'slides.json'), '--out', made] },
@@ -43,7 +50,7 @@ export async function runCarouselJob(deps: JobDeps, job: Selectable<JobsTable>, 
     );
     const log = output.split(`${scratch}/`).join('').split(`${deps.pipelineDir}/`).join('').slice(-6000);
     if (deps.signal?.aborted) {
-      return void (await finish('failed', { log, error: 'Cancelled while rendering.' }));
+      return void (await finishCancelled(log));
     }
     const names = (await readdir(made).catch(() => [] as string[])).filter((name) => /^slide-\d{2,3}\.png$/.test(name)).sort();
     if (exitCode !== 0 || names.length === 0) {

@@ -319,9 +319,9 @@ export function makeJobService(deps: {
       }
       return null;
     }
-    // Brand-workspace job (e.g. carousel): match input.brand slug if present.
+    // Brand-workspace job (e.g. carousel): match input.brand against slug or workspaceSlug (e.g. legacy 'default').
     const slug = typeof (row.input as { brand?: unknown }).brand === 'string' ? String((row.input as { brand?: unknown }).brand).toLowerCase() : '';
-    const hit = slug ? lookup.brands.find((b) => b.slug === slug) : lookup.brands[0];
+    const hit = slug ? lookup.brands.find((b) => b.slug === slug || b.workspaceSlug === slug) : lookup.brands[0];
     return hit ? { slug: hit.slug, displayName: hit.displayName, accent: hit.accent, avatar: hit.avatar } : null;
   };
 
