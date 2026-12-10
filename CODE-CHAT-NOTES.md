@@ -14,6 +14,7 @@ All 5 branches from the Dec 9 work have been merged into `main`, verified (`type
 3. `feature/voice-chatterbox` (`973ea31`) — Kokoro v1.0 fallback, `voice.pronounce` override support (`DEFAULT_PRONOUNCE = {}`), standalone `voice_chatterbox.py` + `voice_align.py`. (Gold Foil Ape already migrated its 10 IPA terms to `D:\Dev\content-brands\gold-foil-ape\voice\pronounce.json`.)
 4. `feature/theme-pieces-dec` (`a53d418`) — December pieces across `comic`, `minimal`, `tech`, and `ui/claude` + regenerated `packages/library/src/catalog.gen.json`.
 5. `fix/machine-wide-render-lock` (`0e7e3b1`) — Machine-wide `~/.contentskills/render.lock`, `--status` / `--run` CLI, single-lane local queue, and 15 locked pipeline scripts.
+6. `update/upstream-2026-12-09` (`c1b5ccc`) — Synced 22 upstream commits (`9db6bf1..5a5e131`: `newsprint` and `phosphor` themes, 14 edit effects, caption safe-zone/shrink fixes, checker fixes, `lean-make` stock-render guard + temp dir, music-bed fix, settings page MCP URL fix); regenerated `catalog.gen.json` (20 themes, 3036 items).
 
 ### Backup & Worktree State
 - Safety backup branches preserved on `origin`:
@@ -26,9 +27,7 @@ All 5 branches from the Dec 9 work have been merged into `main`, verified (`type
 
 ## Branches in Flight
 
-- **`update/upstream-2026-12-09`** (worktree: `D:\Dev\contentskills-wt\upstream-2026-12-09`) — merges 22 upstream commits (`9db6bf1..5a5e131`, including `newsprint` and `phosphor` themes, 14 new edit effects, caption safe-zone/shrink fixes, storyboard checker fixes, `lean-make` stock-render guard + temp dir, music-bed fix, settings page MCP URL fix). Waiting for approval to merge into `main` and restart.
-  - Resolved 2 conflicts: `pipeline/lean-make.mjs` (kept upstream `guardOut()` + our `await lockRender(project)`) and `packages/library/src/catalog.gen.json` (regenerated via `npm.cmd run library:build` → 20 themes, 3036 items).
-  - Tests: `typecheck` 13/13, `build` 5/5, `api` 120/120, `mcp-server` 16/16, `engine` 19/19, `queue` 6/6, `shared` 4/4, `preview` 10/10, `machine-lock.spec.ts` 6/6; 2 pre-existing Windows-only `worker-render` failures + **1 new upstream Windows-only CRLF test failure** in `packages/library/test/library.spec.ts:51` (`^---\n` regex vs `\r\n` in `SKILL.md`).
+- None currently open (ready for Known Issue #2 or next backlog item on a fresh branch off `main`).
 
 ---
 
@@ -80,7 +79,8 @@ All 10 entries removed from `pipeline/voice.py` `DEFAULT_PRONOUNCE` now live in 
 `pokemon`, `pokémon`, `pikachu`, `applin`, `greninja`, `terastal`, `beehiiv`, `tcg`, `sar`, `easttcg`.
 
 ### Other Known Issues
-- **Pre-existing Windows-only test failures in `@contentskills/worker-render` (inherited from `upstream/main` `9db6bf1`):**
-  1. `test/carousel.spec.ts`: fails `expect(job.log).not.toContain(tmpdir())` because Windows temp paths with backslashes aren't scrubbed in the log output.
-  2. `test/run-job.spec.ts`: `ran[0].seen.settings` is `null` on Windows.
+- **Pre-existing Windows-only test failures (inherited from `upstream/main`):**
+  1. `packages/worker-render/test/carousel.spec.ts`: fails `expect(job.log).not.toContain(tmpdir())` because Windows temp paths with backslashes aren't scrubbed in the log output.
+  2. `packages/worker-render/test/run-job.spec.ts`: `ran[0].seen.settings` is `null` on Windows.
+  3. `packages/library/test/library.spec.ts:51` (added in upstream `b423a1e`): `/^---\n([\s\S]*?)\n---\n/` does not match CRLF (`\r\n`) `SKILL.md` files on Windows (`library:build` itself handles CRLF fine).
 - **`.claude/skills` on Windows:** Tracked as a symlink (`120000 -> ../skills`) in git, but exists as an NTFS `ReparsePoint` on disk with `core.symlinks=false`. Currently marked `git update-index --assume-unchanged .claude/skills` locally so git merges work cleanly without touching the symlink.

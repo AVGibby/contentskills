@@ -2,7 +2,7 @@
 
 All notable local changes to this fork (`AVGibby/contentskills`) on top of `upstream/main` (`9db6bf1`) are recorded here.
 
-## [Unreleased — `update/upstream-2026-12-09`]
+## [2026-12-09] — Upstream Sync (`update/upstream-2026-12-09`, `c1b5ccc`) — Merged to `main`
 - Merged 22 upstream commits (`9db6bf1..5a5e131`):
   - Two new base themes: `newsprint` and `phosphor` (`#88`), plus their skills.
   - 14 new edit effects: 7 2D effects (`layers`, `sunset`, `scrapbook`, `neon`, `slice`, `city`, `schedule`, `#84`) and 7 3D effects (`claw`, `inflate`, `unbox`, `shatter`, `castle`, `origami`, `domino`, `#92`).
