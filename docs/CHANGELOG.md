@@ -2,12 +2,16 @@
 
 All notable local changes to this fork (`AVGibby/contentskills`) on top of `upstream/main` (`9db6bf1`) are recorded here.
 
-## [2026-12-10] — Queue & Multi-Slot Hardening (`fix/queue-hardening`) — Ready to merge
+## [2026-12-10] — Queue & Multi-Slot Hardening (`fix/queue-hardening`, `4919f5e`) — Merged to `main`
 - Added `/.pipeline-slot-*/` to `.gitignore` and synced existing/configured `.pipeline-slot-2..4` directories at local server startup with memoized `ensureSlotDir` promises.
 - Serialized multi-slot worker job reservation (`reserveNextRunnable`) and tracked active `project_id` / carousel teardown in `packages/local/src/index.ts` so concurrent worker fibers never claim the same job or overwrite each other's `AbortController`, and wired `queue.close()` + Windows `taskkill /t /f` into `SIGINT`/`SIGTERM` shutdown.
 - Guarded `run-job.ts` and `carousel.ts` background `step`/heartbeat writes with `.where('status', '=', 'running')` and persisted final cancellation logs even when `POST /v1/jobs/:id/cancel` flips status to `'failed'` first.
 - Matched `workspaceSlug` (legacy `'default'` workspace) in `job.service.ts` `resolveQueueBrand` so carousel renders on a promoted-away legacy default brand still show the right brand name and avatar in `/queue`.
 - Added Windows NTFS `EPERM`/`EACCES`/`EBUSY` write fallback in `pipeline/lock.mjs` `setMaxConcurrent`.
+
+## [2026-12-10] — Full Screen Video Preview Fit (`fix/fullscreen-video-contain`, `dbd15dd`) — Merged to `main`
+- Added `:fullscreen` and `:-webkit-full-screen` CSS rules in `packages/web/src/app/globals.css` enforcing `object-fit: contain !important; background: var(--cs-stage); border-radius: 0 !important;` so 9:16 vertical videos fit top-to-bottom instead of stretching across widescreen monitors.
+- Updated Library modal `<video controls>` previews in `packages/web/src/app/(app)/library/[...slug]/theme-view.tsx` from `objectFit: 'cover'` to `objectFit: 'contain'`.
 
 ## [2026-12-09] — Render Queue Sidebar Placement & Always-On Badge (`9deb784`, `a6ee2d6`) — Merged to `main`
 - Placed **Render queue** at the bottom of the left sidebar navigation (`packages/web/src/components/shell.tsx`).

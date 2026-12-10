@@ -17,6 +17,8 @@ All 5 branches from the Dec 9 work have been merged into `main`, verified (`type
 6. `update/upstream-2026-12-09` (`c1b5ccc`) — Synced 22 upstream commits (`9db6bf1..5a5e131`: `newsprint` and `phosphor` themes, 14 edit effects, caption safe-zone/shrink fixes, checker fixes, `lean-make` stock-render guard + temp dir, music-bed fix, settings page MCP URL fix); regenerated `catalog.gen.json` (20 themes, 3036 items).
 7. `feature/render-queue-ui` (`6fa9ccc`) — DB-ordered render queue (`queue_order`), `/queue` web UI + live sidebar badge, drag-and-drop + Top/↑/↓ reordering, queued & running job cancellation (`AbortSignal` process-tree kill), MCP tools (`contentskills_get_render_queue`, `contentskills_reorder_render_queue`, `contentskills_cancel_job`), and 1–4 allowable concurrent renders dial (Select → Apply → Confirm) backed by multi-slot `pipeline/lock.mjs` + `.pipeline-slot-N`.
 8. `fix/queue-menu-order` (`9deb784`) & `fix/queue-menu-badge` (`a6ee2d6`) — Moved **Render queue** to the bottom of the left sidebar menu and updated its right-side count badge to always display `<#-videos> / <render-slots>` (e.g., `0 / 1`, `0 / 2`).
+9. `fix/fullscreen-video-contain` (`dbd15dd`) — Fixed Full Screen video previews stretching 9:16 videos across widescreen monitors by enforcing `object-fit: contain` on `:fullscreen` / `:-webkit-full-screen` in `globals.css` and on Library modal `<video controls>` previews.
+10. `fix/queue-hardening` (`4919f5e`, merge `2aba4f6`) — Ignored `/.pipeline-slot-*/` in `.gitignore`, serialized multi-slot job reservation + `activeProjectIds` teardown isolation + startup sync of `.pipeline-slot-*` + clean Windows `SIGINT`/`SIGTERM` shutdown in `packages/local`, guarded cancelled-job `step`/`log` writes in `worker-render`, matched legacy `workspace_slug = 'default'` brands on carousel queue items, and added Windows NTFS rename fallback in `pipeline/lock.mjs`.
 
 ### Backup & Worktree State
 - Safety backup branches preserved on `origin`:
@@ -29,7 +31,7 @@ All 5 branches from the Dec 9 work have been merged into `main`, verified (`type
 
 ## Branches in Flight
 
-- `fix/queue-hardening` (in `D:\Dev\contentskills-wt\queue-hardening`, tested and pushed to `origin`, awaiting merge approval): ignores `/.pipeline-slot-*/` in `.gitignore`, serializes multi-slot worker job reservation + `activeProjectIds` teardown isolation + clean Windows `SIGINT`/`SIGTERM` shutdown in `packages/local`, guards cancelled-job `step`/`log` updates in `worker-render`, matches legacy `workspace_slug = 'default'` brands on carousel queue items, and adds Windows NTFS rename fallback in `pipeline/lock.mjs` `setMaxConcurrent`.
+- None currently open (ready for Known Issue #2 or next backlog item on a fresh branch off `main`).
 
 ---
 
