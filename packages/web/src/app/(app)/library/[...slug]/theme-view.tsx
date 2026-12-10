@@ -22,7 +22,7 @@ function Preview({ url, name }: { url: string; name: string }) {
   if (/\.(mp4|webm|mov)$/.test(path)) {
     return (
       // Starts muted, as everything on the dashboard does: unmute with the player's own controls.
-      <video src={url} muted loop autoPlay controls playsInline aria-label={`${name} preview`} style={{ width: '100%', aspectRatio: '9 / 16', objectFit: 'cover', background: 'var(--cs-stage)', borderRadius: 8 }} />
+      <video src={url} muted loop autoPlay controls playsInline aria-label={`${name} preview`} style={{ width: '100%', aspectRatio: '9 / 16', objectFit: 'contain', background: 'var(--cs-stage)', borderRadius: 8 }} />
     );
   }
   if (/\.(wav|mp3|ogg|m4a)$/.test(path)) {

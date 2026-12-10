@@ -391,6 +391,19 @@ button.mantine-Card-root:hover {
   border: 0;
   object-fit: cover;
 }
+/* In full screen a vertical 9:16 video must fit top-to-bottom with dark sidebars, never cover the whole monitor width and crop off top and bottom. */
+video:fullscreen,
+.cs-phone video:fullscreen {
+  object-fit: contain !important;
+  background: var(--cs-stage);
+  border-radius: 0 !important;
+}
+video:-webkit-full-screen,
+.cs-phone video:-webkit-full-screen {
+  object-fit: contain !important;
+  background: var(--cs-stage);
+  border-radius: 0 !important;
+}
 .cs-scene {
   display: flex;
   flex-direction: row !important;
