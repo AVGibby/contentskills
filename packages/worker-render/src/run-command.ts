@@ -1,5 +1,6 @@
 import { spawn } from 'node:child_process';
-import { join } from 'node:path';
+import { existsSync } from 'node:fs';
+import { join, resolve } from 'node:path';
 import type { PipelineCommand } from './commands';
 
 export type RunCommand = (
@@ -9,6 +10,10 @@ export type RunCommand = (
 
 /** The only variables a pipeline process may see. Never the worker's database or storage secrets. */
 const PASSED = ['PATH', 'HOME', 'LANG', 'LC_ALL', 'TMPDIR', 'TZ', 'CHROME_PATH', 'CHROME_BIN', 'CHROME_SANDBOX', 'DISPLAY', 'XAUTHORITY', 'UV_CACHE_DIR', 'XDG_CACHE_HOME'];
+
+const IS_WIN = process.platform === 'win32';
+const WINDOWS_HELPER_DIR = resolve(import.meta.dirname, '../windows');
+const WINDOWS_NODE_PRELOAD = join(WINDOWS_HELPER_DIR, 'hide-child-windows.cjs');
 
 export function pipelineEnv(source: NodeJS.ProcessEnv = process.env): NodeJS.ProcessEnv {
   const env: NodeJS.ProcessEnv = {};
@@ -20,20 +25,34 @@ export function pipelineEnv(source: NodeJS.ProcessEnv = process.env): NodeJS.Pro
 
 /** Runs one pipeline script as a child process and reports its exit code. */
 export const runPipelineCommand: RunCommand = (command, { pipelineDir, onOutput, env, timeoutMs }) =>
-  new Promise((resolve, reject) => {
-    const child = spawn(process.execPath, [join(pipelineDir, 'pipeline', command.script), ...command.args], {
+  new Promise((resolvePromise, reject) => {
+    const childEnv: NodeJS.ProcessEnv = { ...pipelineEnv(), ...env };
+    const nodeArgs: string[] = [];
+    // On Windows, keep the pipeline script and every nested Node/Python/FFmpeg child console window hidden.
+    if (IS_WIN && existsSync(WINDOWS_NODE_PRELOAD)) {
+      nodeArgs.push('-r', WINDOWS_NODE_PRELOAD);
+      const quotedPreload = WINDOWS_NODE_PRELOAD.includes(' ') ? `"${WINDOWS_NODE_PRELOAD}"` : WINDOWS_NODE_PRELOAD;
+      childEnv.NODE_OPTIONS = [childEnv.NODE_OPTIONS, `--require=${quotedPreload}`].filter(Boolean).join(' ');
+      childEnv.PYTHONPATH = [WINDOWS_HELPER_DIR, childEnv.PYTHONPATH].filter(Boolean).join(';');
+    }
+    const child = spawn(process.execPath, [...nodeArgs, join(pipelineDir, 'pipeline', command.script), ...command.args], {
       cwd: pipelineDir,
-      env: { ...pipelineEnv(), ...env },
+      env: childEnv,
       stdio: ['ignore', 'pipe', 'pipe'],
-      // Its own process group, so a stuck render can be stopped together with the browsers and encoders it started.
-      detached: true,
+      // Its own process group on Unix so a stuck render can be stopped with its children; on Windows detached:true pops up a console window.
+      detached: !IS_WIN,
+      windowsHide: true,
     });
     // A piece or shader a user wrote may never finish; no job may hold a worker for ever.
     const timer = timeoutMs
       ? setTimeout(() => {
           onOutput(`\nStopped: the job ran for more than ${Math.round(timeoutMs / 60000)} minutes.\n`);
           try {
-            if (child.pid) process.kill(-child.pid, 'SIGKILL');
+            if (child.pid && IS_WIN) {
+              spawn('taskkill', ['/pid', String(child.pid), '/t', '/f'], { stdio: 'ignore', windowsHide: true });
+            } else if (child.pid) {
+              process.kill(-child.pid, 'SIGKILL');
+            }
           } catch {
             child.kill('SIGKILL');
           }
@@ -43,5 +62,5 @@ export const runPipelineCommand: RunCommand = (command, { pipelineDir, onOutput,
     child.stdout.on('data', (chunk: Buffer) => onOutput(chunk.toString('utf8')));
     child.stderr.on('data', (chunk: Buffer) => onOutput(chunk.toString('utf8')));
     child.on('error', reject);
-    child.on('close', (code) => resolve(code ?? 1));
+    child.on('close', (code) => resolvePromise(code ?? 1));
   });

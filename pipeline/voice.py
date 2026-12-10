@@ -2,13 +2,49 @@
 Writes projects/<name>/voice/<shot>.wav and voice/voice.json (durations + word timings).
 Run through `npm run voice <project>`; no network or paid call is made.
 """
-import json, sys
+import json, re, sys
 from pathlib import Path
 import numpy as np
 import soundfile as sf
 import onnxruntime as ort
 from kokoro_onnx import Kokoro
 from phonemizer import phonemize
+
+# Custom IPA pronunciations (space-free per token so word timings stay 1:1 with tokens)
+# Fixes espeak-ng mispronunciations while keeping on-screen captions spelled normally.
+DEFAULT_PRONOUNCE = {
+    'pokemon': 'pˈoʊkɪmˌɑːn',
+    'pokémon': 'pˈoʊkɪmˌɑːn',
+    'pikachu': 'pˈiːkətʃˌuː',
+    'applin': 'ˈæplɪn',
+    'greninja': 'ɡɹɛnˈɪndʒə',
+    'terastal': 'təɹˈæstəl',
+    'beehiiv': 'bˈiːhaɪv',
+    'tcg': 'tˈiːsˈiːdʒˈiː',
+    'sar': 'ˈɛsˌeɪˌɑːɹ',
+    'easttcg': 'ˈiːsttˈiːsˈiːdʒˈiː',
+}
+
+def phonemize_with_lexicon(text, vocab, overrides):
+    lex = {**DEFAULT_PRONOUNCE, **{k.lower(): v for k, v in (overrides or {}).items()}}
+    tokens = text.split()
+    out_parts, buf = [], []
+    def flush():
+        if not buf: return
+        raw = phonemize(' '.join(buf), language='en-us', preserve_punctuation=True, with_stress=True).strip()
+        out_parts.append(raw.replace('ɚ', 'əɹ').replace('ɝ', 'ɜːɹ').replace('ɐ', 'ə').replace('ɬ', 'l'))
+        buf.clear()
+    for tok in tokens:
+        m = re.match(r'^([^A-Za-zÀ-ÿ0-9]*)([A-Za-zÀ-ÿ0-9\'-]+)([^A-Za-zÀ-ÿ0-9]*)$', tok)
+        if m and m.group(2).lower() in lex:
+            flush()
+            lead, _, trail = m.groups()
+            out_parts.append(f'{lead}{lex[m.group(2).lower()]}{trail}')
+        else:
+            buf.append(tok)
+    flush()
+    joined = ' '.join(out_parts)
+    return ''.join(c for c in joined if c in vocab)
 
 project, models = Path(sys.argv[1]), Path(sys.argv[2])
 storyboard = json.loads((project / 'storyboard.json').read_text())
@@ -21,8 +57,16 @@ previous = json.loads(index_file.read_text()) if index_file.exists() else {}
 same_voice = all(previous.get(k) == settings[k] for k in ('provider', 'voice', 'speed'))
 
 options = ort.SessionOptions(); options.intra_op_num_threads = 4
-session = ort.InferenceSession(str(models / 'kokoro-v1.1-zh.onnx'), sess_options=options, providers=['CPUExecutionProvider'])
-kokoro = Kokoro.from_session(session, str(models / 'voices-v1.1-zh.bin'), vocab_config=str(models / 'config.json'))
+# The bundled v1.1-zh model speaks English only in af_maple, af_sol and bf_vale. The male voices (am_michael, am_adam,
+# bm_george, …) are in Kokoro v1.0, used when it has been downloaded next to it (.tools/voice-models-v1.0, from the
+# kokoro-onnx release "model-files-v1.0").
+v10 = models.parent / 'voice-models-v1.0'
+if settings['voice'] not in np.load(models / 'voices-v1.1-zh.bin').files and (v10 / 'voices-v1.0.bin').exists():
+    session = ort.InferenceSession(str(v10 / 'kokoro-v1.0.onnx'), sess_options=options, providers=['CPUExecutionProvider'])
+    kokoro = Kokoro.from_session(session, str(v10 / 'voices-v1.0.bin'))
+else:
+    session = ort.InferenceSession(str(models / 'kokoro-v1.1-zh.onnx'), sess_options=options, providers=['CPUExecutionProvider'])
+    kokoro = Kokoro.from_session(session, str(models / 'voices-v1.1-zh.bin'), vocab_config=str(models / 'config.json'))
 
 def spread(tokens, duration):
     """Fallback timing: share the real duration between words by letter count."""
@@ -32,15 +76,14 @@ def spread(tokens, duration):
     return words
 
 shots = {}
+pronounce = settings.get('pronounce') if isinstance(settings.get('pronounce'), dict) else {}
 for shot in storyboard['shots']:
     text = (shot.get('narration') or '').strip()
     if not text: continue
+    phones = phonemize_with_lexicon(text, kokoro.tokenizer.vocab, pronounce)
     old = previous.get('shots', {}).get(shot['id'])
-    if same_voice and old and old['text'] == text and (out / old['file']).exists():
+    if same_voice and old and old['text'] == text and old.get('phones') == phones and (out / old['file']).exists():
         shots[shot['id']] = old; print(f"  {shot['id']}: unchanged, kept"); continue
-    raw = phonemize(text, language='en-us', preserve_punctuation=True, with_stress=True).strip()
-    phones = raw.replace('ɚ', 'əɹ').replace('ɝ', 'ɜːɹ').replace('ɐ', 'ə').replace('ɬ', 'l')
-    phones = ''.join(c for c in phones if c in kokoro.tokenizer.vocab)
     audio, rate, timings = kokoro.create_timed(phones, voice=settings['voice'], speed=settings['speed'], lang='en-us', is_phonemes=True, sentence_pause=.12, clause_pause=.05)
     duration = len(audio) / rate
     # Group phoneme timings into words at the spaces the model actually spoke.
@@ -58,7 +101,7 @@ for shot in storyboard['shots']:
         words, timing = spread(tokens, duration), 'spread'
     file = f"{shot['id']}.wav"
     sf.write(out / file, audio, rate, subtype='PCM_16')
-    shots[shot['id']] = {'text': text, 'file': file, 'duration': round(duration, 3), 'timing': timing, 'words': words}
+    shots[shot['id']] = {'text': text, 'phones': phones, 'file': file, 'duration': round(duration, 3), 'timing': timing, 'words': words}
     print(f"  {shot['id']}: {duration:.2f}s, {len(words)} words ({timing} timing)", flush=True)
 
 index_file.write_text(json.dumps({**settings, 'shots': shots}, indent=2) + '\n')

@@ -5,7 +5,7 @@ import {stage3, picture, sampleShots, frame, C, span, snap, hash} from './_scene
 // out of the charcoal ahead. The camera glides forward at an even pace; the corridor never ends.
 // A title backdrop: "step inside", "behind the scenes", "the archive".
 export const meta = {duration: 8};
-export const defaults = {clear: false, speed: 1, tones: ['ember', 'steel', 'bone', 'teal', 'rose', 'sand', 'cobalt', 'olive']};
+export const defaults = {clear: false, speed: 1, images: [], tones: ['ember', 'steel', 'bone', 'teal', 'rose', 'sand', 'cobalt', 'olive']};
 const GAP = 2.4, N = 10;
 
 export async function mount(el, props = defaults) {
@@ -14,8 +14,8 @@ export async function mount(el, props = defaults) {
   if (!s.clear) scene.fog = new T.Fog(new T.Color(C.bg), 6, 24);
   const rows = Array.from({length: N}, (_, i) => {
     const g = new T.Group(), f = frame(1.9, 3, .022); g.add(f);
-    const side = i % 2 ? 1 : -1, p = picture(1.3, 2.4, {tone: tones[i % tones.length], seed: i + 5}); p.position.set(side * 2.3, .1 + (hash(i, 2) - .5) * .3, -GAP / 2); p.rotation.y = -side * Math.PI / 2;
-    const q = picture(.9, 1.7, {tone: tones[(i + 3) % tones.length], seed: i + 21}); q.position.set(-side * 2.3, -.2, -GAP * .2); q.rotation.y = side * Math.PI / 2;
+    const side = i % 2 ? 1 : -1, im = props.images ?? [], p = picture(1.3, 2.4, {tone: tones[i % tones.length], seed: i + 5, image: im.length ? im[(2 * i) % im.length] : null}); p.position.set(side * 2.3, .1 + (hash(i, 2) - .5) * .3, -GAP / 2); p.rotation.y = -side * Math.PI / 2;
+    const q = picture(.9, 1.7, {tone: tones[(i + 3) % tones.length], seed: i + 21, image: im.length ? im[(2 * i + 1) % im.length] : null}); q.position.set(-side * 2.3, -.2, -GAP * .2); q.rotation.y = side * Math.PI / 2;
     g.add(p, q); scene.add(g); return {g, f};
   });
   // Floor and ceiling hairlines run along the corridor.

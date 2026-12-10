@@ -5,13 +5,14 @@ import { ActionIcon, Anchor, Button, Card, Code, CopyButton, Group, Menu, Select
 import { notifications } from '@mantine/notifications';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { useEffect, useState, type ReactNode } from 'react';
 import { LoadError } from '@/components/query-state';
 import { Swatches } from '@/components/swatches';
 import { safeName, UploadButton } from '@/components/upload-button';
 import { api, unwrap } from '@/lib/api';
 import { handToAgent } from '@/lib/hand-to-agent';
-import { brandKeys, studioQuery } from '@/lib/queries/brand';
+import { brandKeys, brandsQuery, studioQuery } from '@/lib/queries/brand';
 
 type Tab = 'week' | 'carousels' | 'videos';
 type Week = StudioData['weeks'][number];
@@ -140,7 +141,7 @@ function WeekBoard({ data, onTab }: { data: StudioData; onTab: (tab: Tab) => voi
           <Text size="sm" c="dimmed">
             Your agent plans a week of posts from your brand brief: a calendar, each post’s copy, the carousels and the videos. Ask it to schedule your week and it appears here as it writes.
           </Text>
-          <Ask primary request="Schedule my week" what="Schedule my week">
+          <Ask primary request={`Schedule my week for ${data.brand.displayName} (brand: ${data.brand.slug})`} what="Schedule my week">
             Schedule my week
           </Ask>
         </Stack>
@@ -165,16 +166,61 @@ function WeekBoard({ data, onTab }: { data: StudioData; onTab: (tab: Tab) => voi
         <div className="cs-board">
           <Stack gap={6}>
             {week.posts.map((entry) => (
-              <button key={entry.folder} type="button" className="cs-post" data-current={entry.folder === post?.folder || undefined} onClick={() => setFolder(entry.folder)}>
+              <div
+                key={entry.folder}
+                role="button"
+                tabIndex={0}
+                className="cs-post"
+                data-current={entry.folder === post?.folder || undefined}
+                onClick={() => setFolder(entry.folder)}
+                onKeyDown={(event) => {
+                  if (event.key === 'Enter' || event.key === ' ') {
+                    event.preventDefault();
+                    setFolder(entry.folder);
+                  }
+                }}
+              >
                 <Group justify="space-between" wrap="nowrap" gap="xs">
-                  <b>{entry.dateLabel}</b>
+                  <b>{entry.time ? `${entry.dateLabel} · ${entry.time}` : entry.dateLabel}</b>
                   <span className="cs-pill" data-tone={entry.slides.length ? 'ok' : statusTone(entry.status)}>
                     {entry.slides.length ? `${entry.slides.length} slides ✓` : entry.video ? 'Video ✓' : entry.status}
                   </span>
                 </Group>
                 <small>{[entry.platform, entry.format].filter(Boolean).join(' · ')}</small>
                 <span>{entry.hook || entry.title}</span>
-              </button>
+                <Group justify="space-between" align="center" gap="xs" mt={4} pt={6} style={{ borderTop: '1px solid var(--cs-line)' }}>
+                  <small style={{ color: 'var(--cs-muted)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                    {entry.project || 'No storyboard yet'}
+                  </small>
+                  {entry.project ? (
+                    <Button
+                      component={Link}
+                      href={`/projects/${entry.project}?tab=storyboard`}
+                      size="compact-xs"
+                      variant="default"
+                      onClick={(event) => event.stopPropagation()}
+                    >
+                      Storyboard →
+                    </Button>
+                  ) : (
+                    <Button
+                      size="compact-xs"
+                      variant="default"
+                      rightSection={<span aria-hidden>⧉</span>}
+                      title="Copies a request to create this post’s storyboard in ContentSkills"
+                      onClick={(event) => {
+                        event.stopPropagation();
+                        void handToAgent(
+                          `Create a storyboard for ${data.brand.displayName}'s ${entry.dateLabel} post (brand: ${data.brand.slug}, weeks/${week.id}/${entry.folder}) and link it in post.md`,
+                          'Create storyboard',
+                        );
+                      }}
+                    >
+                      Create storyboard
+                    </Button>
+                  )}
+                </Group>
+              </div>
             ))}
           </Stack>
 
@@ -195,7 +241,19 @@ function WeekBoard({ data, onTab }: { data: StudioData; onTab: (tab: Tab) => voi
                     </Text>
                   </>
                 ) : post.video ? (
-                  <video src={post.video} controls playsInline preload="metadata" className="cs-clip" aria-label={post.title} />
+                  <>
+                    <video src={post.video} controls playsInline preload="metadata" className="cs-clip" aria-label={post.title} />
+                    {post.project && (
+                      <Group gap="xs" justify="center">
+                        <Button component={Link} href={`/projects/${post.project}?tab=storyboard`} size="compact-sm" variant="default">
+                          Open storyboard →
+                        </Button>
+                        <Button component={Link} href={`/projects/${post.project}?tab=review`} size="compact-sm" variant="subtle">
+                          Open review →
+                        </Button>
+                      </Group>
+                    )}
+                  </>
                 ) : post.tweets.length > 0 ? (
                   <Stack gap="xs" w="100%">
                     {post.tweets.map((tweet, index) => (
@@ -209,10 +267,32 @@ function WeekBoard({ data, onTab }: { data: StudioData; onTab: (tab: Tab) => voi
                       </Card>
                     ))}
                   </Stack>
+                ) : post.project ? (
+                  <Stack gap="sm" align="center" py="sm">
+                    {post.projectThumb && (
+                      // eslint-disable-next-line @next/next/no-img-element
+                      <img src={post.projectThumb} alt={post.title} style={{ maxHeight: 360, width: 'auto', borderRadius: 12, border: '1px solid var(--cs-line)' }} />
+                    )}
+                    <Text size="sm" c="dimmed" ta="center">
+                      This video is in development in project <Code>{post.project}</Code>. Open its storyboard to preview, review, and approve it.
+                    </Text>
+                    <Button component={Link} href={`/projects/${post.project}?tab=storyboard`} size="sm">
+                      Open storyboard →
+                    </Button>
+                  </Stack>
                 ) : (
-                  <Text size="sm" c="dimmed" ta="center" py="xl">
-                    {/carousel/i.test(post.format) ? 'The slides have not been drawn yet.' : /video|reel/i.test(post.format) ? 'The video has not been made yet.' : post.hook || 'Nothing to show for this post yet.'}
-                  </Text>
+                  <Stack gap="sm" align="center" py="xl">
+                    <Text size="sm" c="dimmed" ta="center">
+                      {/carousel/i.test(post.format) ? 'The slides have not been drawn yet.' : /video|reel/i.test(post.format) ? 'The video has not been made yet.' : post.hook || 'Nothing to show for this post yet.'}
+                    </Text>
+                    <Ask
+                      primary
+                      request={`Create a storyboard for ${data.brand.displayName}'s ${post.dateLabel} post (brand: ${data.brand.slug}, weeks/${week.id}/${post.folder}) and link it in post.md`}
+                      what="Create storyboard"
+                    >
+                      Create storyboard
+                    </Ask>
+                  </Stack>
                 )}
               </Stack>
             </Card>
@@ -221,20 +301,42 @@ function WeekBoard({ data, onTab }: { data: StudioData; onTab: (tab: Tab) => voi
           {post && (
             <Stack gap="md">
               <SimpleGrid cols={2} spacing="sm">
-                <Fact label="Date" value={post.dateLabel} />
+                <Fact label="Date & Time" value={post.time ? `${post.dateLabel} · ${post.time}` : post.dateLabel} />
                 <Fact label="Platform" value={[post.platform, post.format].filter(Boolean).join(' · ')} />
                 <Fact label="Goal" value={post.goal} />
                 <Fact label="Comment keyword" value={post.keyword} />
                 <Fact label="Pillar" value={post.pillar} />
                 <Fact label="Status" value={post.status} />
+                {post.project && (
+                  <div>
+                    <Text size="xs" c="dimmed">
+                      Storyboard
+                    </Text>
+                    <Anchor component={Link} href={`/projects/${post.project}?tab=storyboard`} size="sm" fw={600}>
+                      {post.project} →
+                    </Anchor>
+                  </div>
+                )}
               </SimpleGrid>
               <Copy title="Spoken script" text={post.script} />
               <Copy title="Caption" text={post.caption} />
               <Group gap="xs">
-                <Ask request={`Schedule ${post.dateLabel}'s post (weeks/${week.id}/${post.folder}) to Blotato`} what="Schedule this post">
+                {post.project ? (
+                  <Button component={Link} href={`/projects/${post.project}?tab=storyboard`} size="compact-sm" variant="default">
+                    Open storyboard →
+                  </Button>
+                ) : (
+                  <Ask
+                    request={`Create a storyboard for ${data.brand.displayName}'s ${post.dateLabel} post (brand: ${data.brand.slug}, weeks/${week.id}/${post.folder}) and link it in post.md`}
+                    what="Create storyboard"
+                  >
+                    Create storyboard
+                  </Ask>
+                )}
+                <Ask request={`Schedule ${data.brand.displayName}'s ${post.dateLabel} post (brand: ${data.brand.slug}, weeks/${week.id}/${post.folder}) to Blotato`} what="Schedule this post">
                   Schedule {post.dateLabel.split(',')[0]}’s post
                 </Ask>
-                <Ask unfinished request={`Update weeks/${week.id}/${post.folder}/post.md: `} what="Change this post">
+                <Ask unfinished request={`Update ${data.brand.displayName}'s post (brand: ${data.brand.slug}, weeks/${week.id}/${post.folder}/post.md): `} what="Change this post">
                   Copy a change request
                 </Ask>
               </Group>
@@ -246,13 +348,13 @@ function WeekBoard({ data, onTab }: { data: StudioData; onTab: (tab: Tab) => voi
   );
 }
 
-function DefaultControl({ kind, id, isDefault }: { kind: 'carousel' | 'video'; id: string; isDefault: boolean }) {
+function DefaultControl({ brand, kind, id, isDefault }: { brand?: string; kind: 'carousel' | 'video'; id: string; isDefault: boolean }) {
   const queryClient = useQueryClient();
   const set = useMutation({
-    mutationFn: () => unwrap(api.brand.setDefault({ body: { kind, id } })),
+    mutationFn: () => unwrap(api.brand.setDefault({ body: brand ? { brand, kind, id } : { kind, id } })),
     onSuccess: async () => {
       notifications.show({ message: kind === 'video' ? 'Set as your default. Your videos will use this style.' : 'Set as your default carousel style.' });
-      await queryClient.invalidateQueries({ queryKey: brandKeys.studio });
+      await queryClient.invalidateQueries({ queryKey: brandKeys.studio(brand) });
     },
     onError: (error) => notifications.show({ color: 'red', message: error.message }),
   });
@@ -282,7 +384,7 @@ function Instructions({ text }: { text: string }) {
   );
 }
 
-function CarouselBoard({ data }: { data: StudioData }) {
+function CarouselBoard({ brand, data }: { brand?: string; data: StudioData }) {
   const { custom, builtin } = data.carouselStyles;
   return (
     <Stack gap="lg">
@@ -310,7 +412,7 @@ function CarouselBoard({ data }: { data: StudioData }) {
                       <Text fw={650}>{style.label}</Text>
                       <Code>{style.id}</Code>
                     </div>
-                    <DefaultControl kind="carousel" id={style.id} isDefault={style.isDefault} />
+                    <DefaultControl brand={brand} kind="carousel" id={style.id} isDefault={style.isDefault} />
                   </Group>
                   <Text size="sm">{style.desc}</Text>
                   <Group gap="sm">
@@ -348,7 +450,7 @@ function CarouselBoard({ data }: { data: StudioData }) {
                     <Swatches colors={{ accent: style.accent }} />
                     <Text fw={650}>{style.label}</Text>
                   </Group>
-                  <DefaultControl kind="carousel" id={style.id} isDefault={style.isDefault} />
+                  <DefaultControl brand={brand} kind="carousel" id={style.id} isDefault={style.isDefault} />
                 </Group>
                 <Group gap="xs">
                   <Ask request={`Regenerate this week’s carousels in ${style.id}`} what="Redraw the week">
@@ -364,7 +466,7 @@ function CarouselBoard({ data }: { data: StudioData }) {
   );
 }
 
-function VideoCard({ style }: { style: VideoStyle }) {
+function VideoCard({ brand, style }: { brand?: string; style: VideoStyle }) {
   const picture = style.thumbUrl ?? style.previewImage ?? null;
   return (
     <Card p={0} style={{ overflow: 'hidden' }}>
@@ -388,7 +490,7 @@ function VideoCard({ style }: { style: VideoStyle }) {
               </Text>
             )}
           </div>
-          <DefaultControl kind="video" id={style.id} isDefault={style.isDefault} />
+          <DefaultControl brand={brand} kind="video" id={style.id} isDefault={style.isDefault} />
         </Group>
         <Text size="sm" c="dimmed" lineClamp={3}>
           {style.desc}
@@ -409,7 +511,7 @@ function VideoCard({ style }: { style: VideoStyle }) {
   );
 }
 
-function VideoBoard({ data }: { data: StudioData }) {
+function VideoBoard({ brand, data }: { brand?: string; data: StudioData }) {
   const { custom, themes } = data.videoStyles;
   const active = custom.find((style) => style.isDefault) ?? themes.find((style) => style.isDefault) ?? themes[0];
   return (
@@ -462,7 +564,7 @@ function VideoBoard({ data }: { data: StudioData }) {
       ) : (
         <SimpleGrid cols={{ base: 2, sm: 3, lg: 5 }}>
           {custom.map((style) => (
-            <VideoCard key={style.id} style={style} />
+            <VideoCard key={style.id} brand={brand} style={style} />
           ))}
         </SimpleGrid>
       )}
@@ -470,7 +572,7 @@ function VideoBoard({ data }: { data: StudioData }) {
         <div className="cs-kicker">Themes</div>
         <SimpleGrid cols={{ base: 2, sm: 3, lg: 5 }} mt="xs">
           {themes.map((style) => (
-            <VideoCard key={style.id} style={style} />
+            <VideoCard key={style.id} brand={brand} style={style} />
           ))}
         </SimpleGrid>
       </div>
@@ -483,9 +585,21 @@ function VideoBoard({ data }: { data: StudioData }) {
  * planned, the carousel styles and the video styles. The agent writes; this page shows, lets the user choose
  * defaults, and hands requests back to the agent.
  */
-export function Studio() {
-  const studio = useQuery(studioQuery);
-  // The board to open on comes with the link the agent gives ("…/studio#carousels").
+export function Studio({ brand }: { brand?: string } = {}) {
+  const router = useRouter();
+  const queryClient = useQueryClient();
+  const studio = useQuery(studioQuery(brand));
+  const allBrands = useQuery(brandsQuery);
+  const makePrimary = useMutation({
+    mutationFn: (slug: string) => unwrap(api.brand.setPrimaryBrand({ params: { slug } })),
+    onSuccess: async (updated) => {
+      notifications.show({ message: `${updated.displayName} is now your primary Brand Studio.` });
+      await queryClient.invalidateQueries({ queryKey: brandKeys.list });
+      await queryClient.invalidateQueries({ queryKey: ['brand', 'studio'] });
+    },
+    onError: (error) => notifications.show({ color: 'red', message: error.message }),
+  });
+  // The board to open on comes with the link the agent gives ("…/studio/cryptogibby#carousels").
   const [tab, setTabState] = useState<Tab>('week');
   useEffect(() => {
     const read = () => setTabState(tabOf(globalThis.location.hash));
@@ -497,12 +611,41 @@ export function Studio() {
     setTabState(next);
     globalThis.history.replaceState(null, '', `#${next}`);
   };
+  const brandLabel = studio.data?.brand.displayName ?? brand ?? 'Brand Studio';
+  const schedulePrompt = studio.data ? `Schedule my week for ${studio.data.brand.displayName} (brand: ${studio.data.brand.slug})` : 'Schedule my week';
+  const brands = allBrands.data?.brands ?? [];
 
   return (
     <Stack gap="lg">
+      <Group justify="space-between" align="center" gap="sm">
+        <Anchor component={Link} href="/studio" size="sm" c="dimmed">
+          ← All Brand Studios
+        </Anchor>
+        {brands.length > 1 && studio.data && (
+          <Select
+            aria-label="Switch brand"
+            size="xs"
+            w={220}
+            allowDeselect={false}
+            value={studio.data.brand.slug}
+            data={brands.map((entry) => ({ value: entry.slug, label: entry.displayName }))}
+            onChange={(value) => {
+              if (value && value !== studio.data?.brand.slug) router.push(`/studio/${value}`);
+            }}
+          />
+        )}
+      </Group>
+
       <Group justify="space-between" align="flex-start">
         <div>
-          <Title order={1}>Brand Studio</Title>
+          <Group gap="xs" align="center">
+            <Title order={1}>{brandLabel}</Title>
+            {studio.data?.brand.isDefault && (
+              <span className="cs-pill" data-tone="ok">
+                Primary
+              </span>
+            )}
+          </Group>
           {studio.data ? (
             <Group gap="xs" mt={4}>
               {studio.data.brand.avatar && (
@@ -510,7 +653,8 @@ export function Studio() {
                 <img src={studio.data.brand.avatar} alt="" style={{ width: 24, height: 24, borderRadius: '50%', objectFit: 'cover' }} />
               )}
               <Text c="dimmed">
-                {studio.data.brand.displayName} · {studio.data.brand.handle}
+                {studio.data.brand.handle || `@${studio.data.brand.slug}`}
+                {studio.data.brand.description ? ` · ${studio.data.brand.description}` : ''}
               </Text>
             </Group>
           ) : (
@@ -518,6 +662,20 @@ export function Studio() {
           )}
         </div>
         <Group gap="xs">
+          {studio.data && !studio.data.brand.isDefault && (
+            <Menu position="bottom-end" withinPortal>
+              <Menu.Target>
+                <ActionIcon variant="default" size="lg" loading={makePrimary.isPending} aria-label={`More actions for ${studio.data.brand.displayName}`}>
+                  ⋯
+                </ActionIcon>
+              </Menu.Target>
+              <Menu.Dropdown>
+                <Menu.Item disabled={makePrimary.isPending} onClick={() => makePrimary.mutate(studio.data!.brand.slug)}>
+                  Set as primary
+                </Menu.Item>
+              </Menu.Dropdown>
+            </Menu>
+          )}
           <Menu position="bottom-end" withinPortal>
             <Menu.Target>
               <Button variant="default">Add files</Button>
@@ -534,7 +692,8 @@ export function Studio() {
                     maxMegabytes={max}
                     fullWidth
                     begin={async (file) => {
-                      const { file: record, upload } = await unwrap(api.brand.createUpload({ body: { path: `${folder}/${name ? `${name}.${safeName(file.name).split('.').pop()}` : safeName(file.name)}` } }));
+                      const path = `${folder}/${name ? `${name}.${safeName(file.name).split('.').pop()}` : safeName(file.name)}`;
+                      const { file: record, upload } = await unwrap(api.brand.createUpload({ body: brand ? { brand, path } : { path } }));
                       return { id: record.id, upload };
                     }}
                     confirm={(id) => unwrap(api.brand.completeUpload({ params: { id } }))}
@@ -549,7 +708,7 @@ export function Studio() {
           <Button variant="default" loading={studio.isRefetching} onClick={() => void studio.refetch()}>
             Refresh
           </Button>
-          <Button rightSection={<span aria-hidden>⧉</span>} onClick={() => void handToAgent('Schedule my week', 'Schedule my week')}>
+          <Button rightSection={<span aria-hidden>⧉</span>} onClick={() => void handToAgent(schedulePrompt, schedulePrompt)}>
             Schedule my week
           </Button>
         </Group>
@@ -561,7 +720,7 @@ export function Studio() {
       {studio.isPending ? (
         <Skeleton h={420} />
       ) : studio.isError ? (
-        <LoadError title="Could not load your Brand Studio" error={studio.error} onRetry={() => studio.refetch()} />
+        <LoadError title="Could not load this Brand Studio" error={studio.error} onRetry={() => studio.refetch()} />
       ) : (
         <Tabs value={tab} onChange={(value) => value && setTab(value as Tab)} keepMounted={false}>
           <Tabs.List mb="lg">
@@ -579,10 +738,10 @@ export function Studio() {
             <WeekBoard data={studio.data} onTab={setTab} />
           </Tabs.Panel>
           <Tabs.Panel value="carousels">
-            <CarouselBoard data={studio.data} />
+            <CarouselBoard brand={brand} data={studio.data} />
           </Tabs.Panel>
           <Tabs.Panel value="videos">
-            <VideoBoard data={studio.data} />
+            <VideoBoard brand={brand} data={studio.data} />
           </Tabs.Panel>
         </Tabs>
       )}

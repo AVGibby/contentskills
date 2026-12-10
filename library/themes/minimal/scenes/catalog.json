@@ -229,6 +229,27 @@
    "group": "Heroes",
    "piece": "scenes/real-wall",
    "description": "A wall of the user's real clips playing raw (desaturated, RAW tag); a Claude-orange wiper sweeps across and reveals each clip's finished edit behind the line, ticking each when done. Clips come as sprite strips (raw + edited)."
+  },
+  {
+   "id": "brain-weight",
+   "name": "Brain on a scale",
+   "group": "Heroes",
+   "piece": "scenes/brain-weight",
+   "description": "A human brain in side view traces itself in (outline, then folds), fills with a warm glow and settles on a scale pan that dips as the weight lands; big value + unit and a small line under it. Props: value, unit, sub, label, drawAt, drawFor, weighAt, color."
+  },
+  {
+   "id": "energy-share",
+   "name": "Energy share ring",
+   "group": "Data",
+   "piece": "scenes/energy-share",
+   "description": "A full ring of energy: one share sweeps round in the accent while the percentage ticks up in the middle, slice labels pop, and a chip compares it with a smaller share (e.g. of body weight). Props: value, label, slice, rest, compare, fillAt, fillFor, compareAt, color."
+  },
+  {
+   "id": "neuron-fire",
+   "name": "Neurons firing",
+   "group": "Heroes",
+   "piece": "scenes/neuron-fire",
+   "description": "A brain-shaped web of neurons: cells flash and signals run along the links. Optional big count under it (value, unit, label, countAt), a surge where the whole web flares (surgeAt) and a pulsing live chip (live, liveAt). Props: count, rate, showCount, color."
   }
  ]
 }

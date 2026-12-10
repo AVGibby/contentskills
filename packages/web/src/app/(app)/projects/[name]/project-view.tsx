@@ -8,8 +8,9 @@ import { notifications } from '@mantine/notifications';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { ApprovalBadge } from '@/components/approval-badge';
+import { BrandAvatar } from '@/components/brand-avatar';
 import { SidebarIcon } from '@/components/shell';
 import { LoadError } from '@/components/query-state';
 import { api, unwrap } from '@/lib/api';
@@ -125,6 +126,10 @@ export function ProjectView({ name }: { name: string }) {
   const project = useQuery(projectQuery(name));
   const [confirming, confirm] = useDisclosure(false);
   const [chosen, setChosen] = useState<View | null>(null);
+  useEffect(() => {
+    const tab = new URLSearchParams(globalThis.location.search).get('tab');
+    if (tab === 'storyboard' || tab === 'review' || tab === 'details') setChosen(tab);
+  }, [name]);
   const focus = useReviewFocus();
   // The same remembered choice the layout reads: while the sidebar is away, the button that brings it back is in this page's header row.
   const [sidebarHidden, setSidebarHidden] = useLocalStorage({ key: 'cs-sidebar-hidden-review', defaultValue: true });
@@ -176,8 +181,8 @@ export function ProjectView({ name }: { name: string }) {
 
   const data = project.data;
   const made = data.madeAt !== null;
-  // Before there is a video the storyboard is the page; after, the review is.
-  const view: View = chosen ?? (made ? 'review' : 'storyboard');
+  // Before there is a video the storyboard is the page; after, the review is. Never land on review if no video exists yet.
+  const view: View = chosen === 'review' && !made ? 'storyboard' : (chosen ?? (made ? 'review' : 'storyboard'));
   const valid = data.check.problems.length === 0;
 
   // What the video is: beside the title, except in the review editor, where the header is one slim row.
@@ -276,6 +281,7 @@ export function ProjectView({ name }: { name: string }) {
           <Anchor component={Link} href="/" size="sm" c="dimmed" style={{ whiteSpace: 'nowrap' }}>
             ← My videos
           </Anchor>
+          {data.brand && <BrandAvatar brand={data.brand} size={24} link />}
           <Title order={1} fz={18} title={data.title ?? data.name} style={{ minWidth: 0, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
             {data.title ?? data.name}
           </Title>
@@ -288,6 +294,7 @@ export function ProjectView({ name }: { name: string }) {
           <Group justify="space-between" align="flex-start" wrap="nowrap">
             {/* The title and what the video is share a line, so the page under them starts sooner. */}
             <Group gap="sm" align="center" style={{ minWidth: 0, flex: 1, rowGap: 4 }}>
+              {data.brand && <BrandAvatar brand={data.brand} size={30} link />}
               <Title order={1} style={{ overflowWrap: 'anywhere' }}>
                 {data.title ?? data.name}
               </Title>

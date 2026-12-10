@@ -105,7 +105,7 @@ describe('the Brand Studio', () => {
     h.as(await sign(USER_A));
     await h.api.settings.updateBrandBrief({ body: { brief: '# Brand\n**Display Name:** Ada Makes\n**Locked Handle:** `@adamakes`\n**Keyword:** PLAN\n' } });
     await write(`${W}/calendar.md`, '# Week\n');
-    await write(`${W}/01-mon-ig-carousel/post.md`, '# Stop guessing\n**Day:** Mon\n**Platform:** Instagram\n**Format:** Carousel\n**DM Keyword:** `PLAN`\n**Status:** Ready\n\n## Hook\nStop guessing what to post.\n\n## Caption\nA caption.\n');
+    await write(`${W}/01-mon-ig-carousel/post.md`, '# Stop guessing\n**Day:** Mon\n**Time:** 6:00 PM CST\n**Platform:** Instagram\n**Format:** Carousel\n**DM Keyword:** `PLAN`\n**Status:** Ready\n\n## Hook\nStop guessing what to post.\n\n## Caption\nA caption.\n');
     await write(`${W}/03-wed-x-thread/post.md`, '# Lessons\n**Platform:** X\n\n## Thread\n**1/2:** First.\n**2/2:** Second.\n');
     const slide = await h.api.brand.createUpload({ body: { path: `${W}/01-mon-ig-carousel/slide-01.png` } });
     if (!slide.ok) throw new Error(slide.error.message);
@@ -118,13 +118,13 @@ describe('the Brand Studio', () => {
   afterAll(() => h.close());
 
   it('reads the week, its posts and slides as the open-source Studio reads its folder', async () => {
-    const studio = await h.api.brand.studioData();
+    const studio = await h.api.brand.studioData({ query: {} });
     if (!studio.ok) throw new Error(studio.error.message);
     expect(studio.data.brand).toMatchObject({ displayName: 'Ada Makes', handle: '@adamakes' });
     expect(studio.data.weeks).toHaveLength(1);
     expect(studio.data.weeks[0]).toMatchObject({ id: '2026-11-30', startDate: '2026-11-30', label: 'Nov 30 – Dec 6, 2026' });
     const [monday, wednesday] = studio.data.weeks[0]!.posts;
-    expect(monday).toMatchObject({ folder: '01-mon-ig-carousel', title: 'Stop guessing', platform: 'Instagram', format: 'Carousel', keyword: 'PLAN', status: 'Ready', hook: 'Stop guessing what to post.', dateIso: '2026-11-30', dateLabel: 'Mon, Nov 30' });
+    expect(monday).toMatchObject({ folder: '01-mon-ig-carousel', title: 'Stop guessing', platform: 'Instagram', format: 'Carousel', keyword: 'PLAN', status: 'Ready', hook: 'Stop guessing what to post.', dateIso: '2026-11-30', dateLabel: 'Mon, Nov 30', time: '6:00 PM CST' });
     expect(monday!.slides).toHaveLength(1);
     expect(monday!.slides[0]).toContain('slide-01.png');
     // A post with no day written takes it from its folder; an X thread is split into its tweets.
@@ -132,7 +132,7 @@ describe('the Brand Studio', () => {
   });
 
   it('lists saved styles with plain colours and fonts only, the starter styles and the library’s themes', async () => {
-    const studio = await h.api.brand.studioData();
+    const studio = await h.api.brand.studioData({ query: {} });
     if (!studio.ok) throw new Error(studio.error.message);
     const style = studio.data.carouselStyles.custom[0]!;
     expect(style).toMatchObject({ id: 'warm-paper', label: 'Warm Paper', instructions: 'Use warm paper.', isDefault: false });
@@ -147,7 +147,7 @@ describe('the Brand Studio', () => {
 
   it('shows a second user their own workspace only', async () => {
     h.as(await sign(USER_B));
-    const studio = await h.api.brand.studioData();
+    const studio = await h.api.brand.studioData({ query: {} });
     expect(studio.ok && studio.data.weeks[0]!.posts.map((post) => post.title)).toEqual(['Theirs']);
     expect(studio.ok && studio.data.carouselStyles.custom).toEqual([]);
     expect((await h.api.brand.setDefault({ body: { kind: 'carousel', id: 'warm-paper' } })).status).toBe(422);
@@ -158,7 +158,7 @@ describe('the Brand Studio', () => {
     expect((await h.api.brand.setDefault({ body: { kind: 'carousel', id: 'no-such-style' } })).status).toBe(422);
     expect((await h.api.brand.setDefault({ body: { kind: 'carousel', id: '../x' } })).status).toBe(400);
     expect(await h.api.brand.setDefault({ body: { kind: 'carousel', id: 'warm-paper' } })).toMatchObject({ ok: true, data: { carousel: 'warm-paper', video: 'editorial' } });
-    const after = await h.api.brand.studioData();
+    const after = await h.api.brand.studioData({ query: {} });
     expect(after.ok && after.data.active).toMatchObject({ carousel: 'warm-paper', carouselLabel: 'Warm Paper' });
 
     expect(await h.api.brand.setDefault({ body: { kind: 'video', id: 'punchy' } })).toMatchObject({ ok: true, data: { video: 'punchy' } });
@@ -166,5 +166,81 @@ describe('the Brand Studio', () => {
     expect(style.ok && style.data.style).toMatchObject({ theme: 'modern', name: 'Ada Makes — Punchy', colors: { accent: '#FF0066' }, captions: { words: 2 } });
     const settings = await h.api.settings.get();
     expect(settings.ok && settings.data.own.me).toMatchObject({ name: 'Ada Makes', handle: 'adamakes', keyword: 'PLAN' });
+  });
+
+  it('creates separate Brand Studios with isolated schedules, hides them from other users, and refuses deleting the default brand', async () => {
+    const created = await h.api.brand.createBrand({
+      body: { slug: 'cryptogibby', displayName: 'CryptoGibby', handle: '@cryptogibby', description: 'AI and tech', accent: '#38BDF8' },
+    });
+    expect(created).toMatchObject({ ok: true, data: { slug: 'cryptogibby', displayName: 'CryptoGibby', handle: '@cryptogibby', isDefault: false, postCount: 0 } });
+    expect((await h.api.brand.createBrand({ body: { slug: 'cryptogibby', displayName: 'Dup' } })).status).toBe(409);
+    expect((await h.api.brand.createBrand({ body: { slug: 'default', displayName: 'Reserved' } })).status).toBe(400);
+
+    await h.api.brand.writeText({
+      body: {
+        brand: 'cryptogibby',
+        path: 'weeks/2026-12-07/01-mon-yt-short/post.md',
+        text: '# AI Launch\n**Project:** ai-launch-demo (http://localhost:3000/projects/ai-launch-demo)\n**Platform:** YouTube\n**Format:** Short\n',
+      },
+    });
+    const cgStudio = await h.api.brand.studioData({ query: { brand: 'cryptogibby' } });
+    expect(cgStudio.ok && cgStudio.data.brand).toMatchObject({ slug: 'cryptogibby', displayName: 'CryptoGibby', isDefault: false });
+    expect(cgStudio.ok && cgStudio.data.weeks[0]!.posts.map((p) => [p.title, p.project])).toEqual([['AI Launch', 'ai-launch-demo']]);
+
+    // A linked project surfaces its Brand Studio metadata on both list and detail endpoints.
+    expect((await h.api.projects.create({ body: { name: 'ai-launch-demo' } })).ok).toBe(true);
+    const listedProjects = await h.api.projects.list();
+    expect(listedProjects.ok && listedProjects.data.projects.find((p) => p.name === 'ai-launch-demo')?.brand).toMatchObject({
+      slug: 'cryptogibby',
+      displayName: 'CryptoGibby',
+      accent: '#38BDF8',
+    });
+    const oneProject = await h.api.projects.get({ params: { name: 'ai-launch-demo' } });
+    expect(oneProject.ok && oneProject.data.brand).toMatchObject({ slug: 'cryptogibby', displayName: 'CryptoGibby' });
+
+    // Default brand stays completely separate from CryptoGibby.
+    const defaultStudio = await h.api.brand.studioData({ query: {} });
+    expect(defaultStudio.ok && defaultStudio.data.weeks.flatMap((w) => w.posts).map((p) => p.title)).not.toContain('AI Launch');
+
+    // Listing brands returns both with accurate post counts.
+    const listed = await h.api.brand.listBrands();
+    expect(listed.ok && listed.data.brands.map((b) => [b.slug, b.postCount])).toEqual([
+      ['adamakes', 2],
+      ['cryptogibby', 1],
+    ]);
+
+    // A second user cannot read, update, promote, or delete User A's CryptoGibby brand.
+    h.as(await sign(USER_B));
+    expect((await h.api.brand.studioData({ query: { brand: 'cryptogibby' } })).status).toBe(404);
+    expect((await h.api.brand.updateBrand({ params: { slug: 'cryptogibby' }, body: { displayName: 'Hijack' } })).status).toBe(404);
+    expect((await h.api.brand.setPrimaryBrand({ params: { slug: 'cryptogibby' } })).status).toBe(404);
+    expect((await h.api.brand.deleteBrand({ params: { slug: 'cryptogibby' } })).status).toBe(404);
+    h.as(await sign(USER_A));
+
+    // Any brand can be classified as primary without losing or crossing over either brand's files.
+    expect(await h.api.brand.setPrimaryBrand({ params: { slug: 'cryptogibby' } })).toMatchObject({ ok: true, data: { slug: 'cryptogibby', isDefault: true, postCount: 1 } });
+    const afterPromote = await h.api.brand.listBrands();
+    expect(afterPromote.ok && afterPromote.data.brands.map((b) => [b.slug, b.isDefault, b.postCount])).toEqual([
+      ['cryptogibby', true, 1],
+      ['adamakes', false, 2],
+    ]);
+    const defaultNow = await h.api.brand.studioData({ query: {} });
+    expect(defaultNow.ok && defaultNow.data.brand.slug).toBe('cryptogibby');
+    expect(defaultNow.ok && defaultNow.data.weeks[0]!.posts.map((p) => p.title)).toEqual(['AI Launch']);
+    const originalStillIntact = await h.api.brand.studioData({ query: { brand: 'adamakes' } });
+    expect(originalStillIntact.ok && originalStillIntact.data.weeks[0]!.posts.map((p) => p.title)).toEqual(['Stop guessing', 'Lessons']);
+
+    // Switch back to adamakes as primary, then verify delete rules.
+    expect(await h.api.brand.setPrimaryBrand({ params: { slug: 'adamakes' } })).toMatchObject({ ok: true, data: { slug: 'adamakes', isDefault: true, postCount: 2 } });
+
+    // Primary brand cannot be deleted; secondary brand can be deleted (session only).
+    expect((await h.api.brand.deleteBrand({ params: { slug: 'adamakes' } })).status).toBe(409);
+    const keyRes = await h.api.apiKeys.create({ body: { name: 'test-key' } });
+    if (!keyRes.ok) throw new Error(keyRes.error.message);
+    h.as(keyRes.data.key);
+    expect((await h.api.brand.deleteBrand({ params: { slug: 'cryptogibby' } })).status).toBe(403);
+    h.as(await sign(USER_A));
+    expect(await h.api.brand.deleteBrand({ params: { slug: 'cryptogibby' } })).toMatchObject({ ok: true, data: { deleted: true } });
+    expect((await h.api.brand.studioData({ query: { brand: 'cryptogibby' } })).status).toBe(404);
   });
 });

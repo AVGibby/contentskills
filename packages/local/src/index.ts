@@ -283,6 +283,7 @@ const web = spawn(process.platform === 'win32' ? 'npx.cmd' : 'npx', ['next', pro
   cwd: join(root, 'packages/web'),
   stdio: ['ignore', 'pipe', 'pipe'],
   shell: process.platform === 'win32',
+  windowsHide: true,
   env: {
     ...process.env,
     NEXT_PUBLIC_API_URL: url('api'),

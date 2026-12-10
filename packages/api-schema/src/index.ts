@@ -23,10 +23,10 @@ export { ProjectFile, UploadTarget } from './modules/files';
 export { Job, JobKind } from './modules/jobs';
 export { Mark, MarkKind, MarkStage, MarkStatus } from './modules/marks';
 export { User } from './modules/me';
-export { BrandFile, CarouselJob, StudioData } from './modules/brand';
+export { BrandFile, BrandSlug, BrandSummary, CarouselJob, StudioData } from './modules/brand';
 export { MusicBed } from './modules/music';
 export { Settings } from './modules/settings';
-export { Approval, CheckResult, Project, ProjectName, ProjectRevision, ProjectSummary, Section } from './modules/projects';
+export { Approval, CheckResult, Project, ProjectBrand, ProjectName, ProjectRevision, ProjectSummary, Section } from './modules/projects';
 export {
   buildUrl,
   createApiClient,
