@@ -38,4 +38,38 @@ export function jobRoutes(app: FastifyInstance, options: { jobs: JobService }) {
     if (!job) throw notFound('That job');
     return job;
   });
+
+  route(app, ApiSpec.jobs.queue, async ({ user }) => jobs.queue(user.userId));
+
+  route(app, ApiSpec.jobs.reorder, async ({ user, body }) => {
+    const result = await jobs.reorder(user.userId, body.ids);
+    switch (result.t) {
+      case 'ok':
+        return result.queue;
+      case 'not_found':
+        throw notFound('One or more of those jobs');
+    }
+  });
+
+  route(app, ApiSpec.jobs.cancel, async ({ user, params }) => {
+    const result = await jobs.cancel(user.userId, params.id);
+    switch (result.t) {
+      case 'ok':
+        return result.job;
+      case 'not_found':
+        throw notFound('That job');
+      case 'already_finished':
+        throw new ClientError(409, 'job_already_finished', 'That job has already finished.');
+    }
+  });
+
+  route(app, ApiSpec.jobs.updateSettings, async ({ body }) => {
+    const result = await jobs.updateSettings(body.maxConcurrent);
+    switch (result.t) {
+      case 'ok':
+        return { maxConcurrent: result.maxConcurrent };
+      case 'unsupported':
+        throw new ClientError(400, 'concurrency_not_configurable', 'Allowable concurrent renders can only be changed when running ContentSkills locally on your computer.');
+    }
+  });
 }

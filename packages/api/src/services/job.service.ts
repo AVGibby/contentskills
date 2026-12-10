@@ -1,10 +1,11 @@
-import type { Job, JobKind, Project } from '@contentskills/api-schema';
+import type { Job, JobKind, Project, ProjectBrand, QueueJob, RenderQueueState } from '@contentskills/api-schema';
 import { iso, isUniqueViolation, json, type Db, type JobsTable } from '@contentskills/db';
 import { RENDER_QUEUE, type JobQueue } from '@contentskills/queue';
 import type { Selectable } from 'kysely';
 import { isPublicUrl } from '@contentskills/shared';
 import type { FileService } from './file.service';
 import type { ProjectService } from './project.service';
+import type { ProjectBrandLookup } from './studio.service';
 
 export type StartJobResult =
   | { t: 'ok'; job: Job }
@@ -15,10 +16,31 @@ export type StartJobResult =
   | { t: 'missing_input'; message: string }
   | { t: 'queue_unavailable' };
 
+export interface LocalQueueControl {
+  status: () => {
+    busy: boolean;
+    full: boolean;
+    maxConcurrent: number;
+    activeCount: number;
+    holders: { slot: number; pid: number; project: string; command: string; started: string; external: boolean }[];
+    waiters: { pid: number; project: string; command: string; queuedAt: string; external: boolean }[];
+  };
+  setMaxConcurrent: (maxConcurrent: number) => Promise<number> | number;
+  cancelRunning: (jobId: string) => boolean;
+}
+
+export type CancelJobResult = { t: 'ok'; job: QueueJob } | { t: 'not_found' } | { t: 'already_finished' };
+export type ReorderQueueResult = { t: 'ok'; queue: RenderQueueState } | { t: 'not_found' };
+export type UpdateQueueSettingsResult = { t: 'ok'; maxConcurrent: number } | { t: 'unsupported' };
+
 export interface JobService {
   start(userId: string, project: string, input: JobInput): Promise<StartJobResult>;
   list(userId: string, project: string): Promise<Job[] | null>;
   get(userId: string, id: string): Promise<Job | null>;
+  queue(userId: string): Promise<RenderQueueState>;
+  reorder(userId: string, ids: string[]): Promise<ReorderQueueResult>;
+  cancel(userId: string, id: string): Promise<CancelJobResult>;
+  updateSettings(maxConcurrent: number): Promise<UpdateQueueSettingsResult>;
 }
 
 export interface JobInput {
@@ -107,6 +129,10 @@ export function makeJobService(deps: {
   /** The voice the user usually narrates with, and whether they have stored a key for the paid one. */
   voiceOf?: (userId: string) => Promise<string | undefined>;
   hasElevenLabsKey?: (userId: string) => Promise<boolean>;
+  /** Brand metadata lookup so queue cards show the brand avatar. */
+  brandsFor?: (userId: string) => Promise<ProjectBrandLookup>;
+  /** Local-machine controls for live lock status, cancelling running renders, and adjusting concurrency. */
+  localControl?: LocalQueueControl;
 }): JobService {
   const { db, queue, projects, files } = deps;
 
@@ -271,6 +297,92 @@ export function makeJobService(deps: {
   const select = () =>
     db.selectFrom('jobs').innerJoin('projects', 'projects.id', 'jobs.project_id').selectAll('jobs').select('projects.name as project_name');
 
+  type QueueRow = Selectable<JobsTable> & { project_name: string | null; project_storyboard: Record<string, unknown> | null };
+
+  const resolveQueueBrand = (row: QueueRow, lookup: ProjectBrandLookup | null): ProjectBrand | null => {
+    if (!lookup) return null;
+    if (row.project_name) {
+      const explicit = lookup.byProject.get(row.project_name);
+      if (explicit) return explicit;
+      const sbBrand = typeof row.project_storyboard?.brand === 'string' ? row.project_storyboard.brand.trim().toLowerCase() : '';
+      if (sbBrand) {
+        const hit = lookup.brands.find((b) => b.slug === sbBrand);
+        if (hit) return { slug: hit.slug, displayName: hit.displayName, accent: hit.accent, avatar: hit.avatar };
+      }
+      const haystack = `${row.project_name} ${JSON.stringify(row.project_storyboard ?? {})}`.toLowerCase();
+      for (const b of lookup.brands) {
+        const handle = b.handle.trim().toLowerCase().replace(/^@+/, '');
+        if (handle.length >= 3 && haystack.includes(`@${handle}`)) return { slug: b.slug, displayName: b.displayName, accent: b.accent, avatar: b.avatar };
+        if (b.slug.length >= 4 && new RegExp(`(^|[^a-z0-9])${b.slug.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}([^a-z0-9]|$)`).test(haystack)) {
+          return { slug: b.slug, displayName: b.displayName, accent: b.accent, avatar: b.avatar };
+        }
+      }
+      return null;
+    }
+    // Brand-workspace job (e.g. carousel): match input.brand slug if present.
+    const slug = typeof (row.input as { brand?: unknown }).brand === 'string' ? String((row.input as { brand?: unknown }).brand).toLowerCase() : '';
+    const hit = slug ? lookup.brands.find((b) => b.slug === slug) : lookup.brands[0];
+    return hit ? { slug: hit.slug, displayName: hit.displayName, accent: hit.accent, avatar: hit.avatar } : null;
+  };
+
+  const toQueueJob = (row: QueueRow, lookup: ProjectBrandLookup | null): QueueJob => {
+    const brand = resolveQueueBrand(row, lookup);
+    const titleFromStoryboard = typeof row.project_storyboard?.title === 'string' && row.project_storyboard.title.trim() ? row.project_storyboard.title.trim() : null;
+    const projectTitle = titleFromStoryboard ?? row.project_name ?? (brand ? `${brand.displayName} carousel` : 'Brand carousel');
+    return {
+      id: row.id,
+      project: row.project_name,
+      projectTitle,
+      brand,
+      kind: row.kind,
+      status: row.status,
+      queueOrder: row.queue_order,
+      revision: row.revision,
+      section: typeof (row.input as { section?: unknown }).section === 'string' ? (row.input as { section: string }).section : null,
+      step: row.step,
+      error: row.error,
+      createdAt: iso(row.created_at),
+      startedAt: row.started_at ? iso(row.started_at) : null,
+      finishedAt: row.finished_at ? iso(row.finished_at) : null,
+    };
+  };
+
+  const loadQueue = async (userId: string): Promise<RenderQueueState> => {
+    await reap();
+    const lookup = deps.brandsFor ? await deps.brandsFor(userId) : null;
+    const base = () =>
+      db
+        .selectFrom('jobs')
+        .leftJoin('projects', 'projects.id', 'jobs.project_id')
+        .selectAll('jobs')
+        .select(['projects.name as project_name', 'projects.storyboard as project_storyboard'])
+        .where('jobs.owner_id', '=', userId);
+
+    const [runningRows, queuedRows, recentRows] = await Promise.all([
+      base().where('jobs.status', '=', 'running').orderBy('jobs.started_at', 'asc').orderBy('jobs.created_at', 'asc').execute(),
+      base().where('jobs.status', '=', 'queued').orderBy('jobs.queue_order', 'asc').orderBy('jobs.created_at', 'asc').execute(),
+      base().where('jobs.status', 'in', ['succeeded', 'failed']).orderBy('jobs.finished_at', 'desc').orderBy('jobs.created_at', 'desc').limit(15).execute(),
+    ]);
+
+    const lockSnap = deps.localControl?.status() ?? null;
+    return {
+      maxConcurrent: lockSnap?.maxConcurrent ?? 1,
+      canAdjustConcurrency: Boolean(deps.localControl),
+      lock: lockSnap
+        ? {
+            busy: lockSnap.busy,
+            full: lockSnap.full,
+            activeCount: lockSnap.activeCount,
+            holders: lockSnap.holders,
+            waiters: lockSnap.waiters,
+          }
+        : null,
+      running: (runningRows as QueueRow[]).map((row) => toQueueJob(row, lookup)),
+      queued: (queuedRows as QueueRow[]).map((row) => toQueueJob(row, lookup)),
+      recent: (recentRows as QueueRow[]).map((row) => toQueueJob(row, lookup)),
+    };
+  };
+
   return {
     async start(userId, projectName, input) {
       const found = await projects.get(userId, projectName);
@@ -328,6 +440,85 @@ export function makeJobService(deps: {
       await reap();
       const row = await select().where('jobs.id', '=', id).where('jobs.owner_id', '=', userId).executeTakeFirst();
       return row ? toJob(row) : null;
+    },
+
+    queue: loadQueue,
+
+    async reorder(userId, ids) {
+      await reap();
+      const uniqueIds = [...new Set(ids)];
+      const owned = await db.selectFrom('jobs').select(['id', 'status']).where('owner_id', '=', userId).where('id', 'in', uniqueIds).execute();
+      if (owned.length !== uniqueIds.length) return { t: 'not_found' };
+
+      const currentQueued = await db
+        .selectFrom('jobs')
+        .select(['id', 'queue_order'])
+        .where('owner_id', '=', userId)
+        .where('status', '=', 'queued')
+        .orderBy('queue_order', 'asc')
+        .orderBy('created_at', 'asc')
+        .execute();
+
+      const queuedSet = new Set(currentQueued.map((row) => row.id));
+      const ordered = [...uniqueIds.filter((id) => queuedSet.has(id)), ...currentQueued.map((row) => row.id).filter((id) => !uniqueIds.includes(id))];
+
+      if (ordered.length > 0) {
+        await db.transaction().execute(async (trx) => {
+          for (let index = 0; index < ordered.length; index++) {
+            await trx
+              .updateTable('jobs')
+              .set({ queue_order: index + 1 })
+              .where('id', '=', ordered[index]!)
+              .where('owner_id', '=', userId)
+              .where('status', '=', 'queued')
+              .execute();
+          }
+        });
+      }
+
+      return { t: 'ok', queue: await loadQueue(userId) };
+    },
+
+    async cancel(userId, id) {
+      await reap();
+      const existing = await db
+        .selectFrom('jobs')
+        .leftJoin('projects', 'projects.id', 'jobs.project_id')
+        .selectAll('jobs')
+        .select(['projects.name as project_name', 'projects.storyboard as project_storyboard'])
+        .where('jobs.id', '=', id)
+        .where('jobs.owner_id', '=', userId)
+        .executeTakeFirst();
+      if (!existing) return { t: 'not_found' };
+      if (existing.status === 'succeeded' || existing.status === 'failed') return { t: 'already_finished' };
+
+      const wasRunning = existing.status === 'running';
+      const error = wasRunning ? 'Cancelled while rendering.' : 'Cancelled from the render queue.';
+      const updated = await db
+        .updateTable('jobs')
+        .set({ status: 'failed', finished_at: new Date(), step: null, error })
+        .where('id', '=', id)
+        .where('owner_id', '=', userId)
+        .where('status', 'in', ['queued', 'running'])
+        .returningAll()
+        .executeTakeFirst();
+      if (!updated) return { t: 'already_finished' };
+      if (wasRunning) deps.localControl?.cancelRunning(id);
+
+      const lookup = deps.brandsFor ? await deps.brandsFor(userId) : null;
+      return {
+        t: 'ok',
+        job: toQueueJob(
+          { ...updated, project_name: existing.project_name, project_storyboard: existing.project_storyboard as Record<string, unknown> | null },
+          lookup,
+        ),
+      };
+    },
+
+    async updateSettings(maxConcurrent) {
+      if (!deps.localControl) return { t: 'unsupported' };
+      const saved = await deps.localControl.setMaxConcurrent(maxConcurrent);
+      return { t: 'ok', maxConcurrent: saved };
     },
   };
 }

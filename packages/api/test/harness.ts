@@ -7,6 +7,7 @@ import { createMemoryStorage, type MemoryStorage } from '@contentskills/storage'
 import type { FastifyInstance } from 'fastify';
 import { SignJWT } from 'jose';
 import { makeDeps } from '../src/deps';
+import type { LocalQueueControl } from '../src/services/job.service';
 import { buildServer } from '../src/server';
 
 export const AUTH_URL = 'http://auth.test';
@@ -48,7 +49,7 @@ export interface Harness {
   close(): Promise<void>;
 }
 
-export async function startHarness(options: { allowCustomCode?: boolean; allowThemePython?: boolean; localOnly?: boolean } = {}): Promise<Harness> {
+export async function startHarness(options: { allowCustomCode?: boolean; allowThemePython?: boolean; localOnly?: boolean; localControl?: LocalQueueControl } = {}): Promise<Harness> {
   let token: string | null = null;
   const { db, pg } = await startTestDatabase();
   const storage = createMemoryStorage();
@@ -63,6 +64,7 @@ export async function startHarness(options: { allowCustomCode?: boolean; allowTh
       allowCustomCode: options.allowCustomCode,
       allowThemePython: options.allowThemePython,
       secretsKey: SECRETS_KEY,
+      localControl: options.localControl,
       // No network in tests: only this made-up public site counts as public.
       isPublicUrl: async (url) => url.startsWith('https://news.example/'),
     }),

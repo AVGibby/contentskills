@@ -4,15 +4,25 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { afterEach, describe, expect, it } from 'vitest';
-import { pipelineEnv } from '../src/run-command';
+import { pipelineEnv, runPipelineCommand } from '../src/run-command';
 
 const LOCK_SCRIPT = resolve(import.meta.dirname, '../../../pipeline/lock.mjs');
 const LOCK_URL = pathToFileURL(LOCK_SCRIPT).href;
 
 type LockModule = {
-  lockMachine: (opts?: Record<string, unknown>) => Promise<() => void>;
-  lockStatus: () => { busy: boolean; holder: { pid: number; project: string; command: string } | null; waiters: { pid: number; project: string }[] };
+  lockMachine: (opts?: Record<string, unknown>) => Promise<(() => void) & { slot: number; holderEnv: string }>;
+  lockStatus: () => {
+    busy: boolean;
+    full: boolean;
+    maxConcurrent: number;
+    activeCount: number;
+    holder: { pid: number; project: string; command: string } | null;
+    holders: { slot: number; pid: number; project: string; command: string }[];
+    waiters: { pid: number; project: string }[];
+  };
   formatLockStatus: () => string;
+  getMaxConcurrent: () => number;
+  setMaxConcurrent: (n: number) => number;
 };
 
 const dirs: string[] = [];
@@ -199,5 +209,67 @@ describe('machine-wide render lock (pipeline/lock.mjs)', () => {
     expect(clean.CONTENTSKILLS_MACHINE_LOCK_HOLDER).toBe('1234:tok');
     expect(clean.SUPABASE_DB_SECRET_KEY).toBeUndefined();
     expect(clean.REDIS_URL).toBeUndefined();
+  });
+
+  it('supports multi-slot concurrency (1..4), exclusive slots in one process, and safe dial-down', async () => {
+    const lockFile = makeLockFile();
+    process.env.CONTENTSKILLS_RENDER_LOCK = lockFile;
+    const mod = (await import(LOCK_URL)) as LockModule;
+
+    expect(mod.getMaxConcurrent()).toBe(1);
+    expect(mod.setMaxConcurrent(2)).toBe(2);
+    expect(mod.getMaxConcurrent()).toBe(2);
+
+    const slot1 = await mod.lockMachine({ project: 'video-1', command: 'job:make', exclusiveSlot: true, installSignalHandlers: false });
+    const slot2 = await mod.lockMachine({ project: 'video-2', command: 'job:stills', exclusiveSlot: true, installSignalHandlers: false });
+    try {
+      expect(slot1.slot).toBe(1);
+      expect(slot2.slot).toBe(2);
+      expect(slot1.holderEnv).not.toBe(slot2.holderEnv);
+      const status = mod.lockStatus();
+      expect(status.activeCount).toBe(2);
+      expect(status.full).toBe(true);
+      expect(mod.formatLockStatus()).toContain('BUSY (2/2 slots)');
+
+      // A 3rd process with --no-wait is refused while both slots are held.
+      const blocked = spawnSync(process.execPath, [LOCK_SCRIPT, '--run', '--no-wait', '--project', 'video-3', '--', process.execPath, '-e', 'console.log("x")'], {
+        env: { ...process.env, CONTENTSKILLS_RENDER_LOCK: lockFile, CONTENTSKILLS_MACHINE_LOCK_HOLDER: '' },
+        encoding: 'utf8',
+      });
+      expect(blocked.status).toBe(1);
+
+      // Dial down to 1 while 2 slots are active, then release slot 1 -> slot 2 is STILL active, so a new acquire must STILL be blocked!
+      expect(mod.setMaxConcurrent(1)).toBe(1);
+      slot1();
+      expect(mod.lockStatus().activeCount).toBe(1);
+      expect(mod.lockStatus().full).toBe(true);
+      const stillBlocked = spawnSync(process.execPath, [LOCK_SCRIPT, '--run', '--no-wait', '--project', 'video-3', '--', process.execPath, '-e', 'console.log("x")'], {
+        env: { ...process.env, CONTENTSKILLS_RENDER_LOCK: lockFile, CONTENTSKILLS_MACHINE_LOCK_HOLDER: '' },
+        encoding: 'utf8',
+      });
+      expect(stillBlocked.status).toBe(1);
+    } finally {
+      slot1();
+      slot2();
+    }
+    expect(mod.lockStatus().busy).toBe(false);
+  });
+
+  it('aborts a running pipeline command cleanly when its AbortSignal fires', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'cs-abort-test-'));
+    dirs.push(dir);
+    const pipeDir = join(dir, 'pipeline');
+    const { mkdirSync } = await import('node:fs');
+    mkdirSync(pipeDir, { recursive: true });
+    writeFileSync(join(pipeDir, 'slow.mjs'), 'setTimeout(() => console.log("never"), 30000);\n');
+
+    const controller = new AbortController();
+    let out = '';
+    setTimeout(() => controller.abort(), 250);
+    const started = Date.now();
+    const code = await runPipelineCommand({ label: 'Slow', script: 'slow.mjs', args: [] }, { pipelineDir: dir, onOutput: (chunk) => (out += chunk), signal: controller.signal });
+    expect(code).toBe(130);
+    expect(out).toContain('cancelled by user');
+    expect(Date.now() - started).toBeLessThan(5000);
   });
 });

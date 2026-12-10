@@ -204,4 +204,54 @@ const saveWords = defineTool({
   run: async ({ name: project, words }, { api }) => ({ ...unwrap(await api.files.saveWords({ params: { name: project }, body: { words } })), next: 'Re-make the section the words are in (contentskills_start_job kind "patch"), or the whole video.' }),
 });
 
-export const renderTools = [getWords, saveWords, getHistory, listTemplates, createUploadUrl, completeUpload, listFiles, startJob, getJob];
+const getRenderQueue = defineTool({
+  name: 'contentskills_get_render_queue',
+  title: 'Inspect the render queue',
+  description:
+    'Shows the current render queue across all projects and brands: what is rendering now, every queued job in exact execution order (with its jobId), recently finished jobs, the machine lock status (including external scripts), and the allowable concurrent renders setting.',
+  input: Type.Object({}, { additionalProperties: false }),
+  readOnly: true,
+  run: async (_input, { api, webUrl }) => {
+    const state = unwrap(await api.jobs.queue());
+    return {
+      ...state,
+      url: `${webUrl}/queue`,
+      next: state.queued.length > 1 ? 'To change which queued job runs next, call contentskills_reorder_render_queue with the jobIds in the desired order.' : undefined,
+    };
+  },
+});
+
+const reorderRenderQueue = defineTool({
+  name: 'contentskills_reorder_render_queue',
+  title: 'Rearrange the render queue',
+  description:
+    'Changes the order in which queued render jobs will run next. Pass the queued jobIds in the desired priority order (first id runs next); any queued jobs not listed stay after them in their existing order. Read the current queue first with contentskills_get_render_queue.',
+  input: Type.Object(
+    {
+      ids: Type.Array(Type.String({ description: 'Queued jobId.' }), { minItems: 1, maxItems: 200, description: 'Job IDs in the desired order, highest priority first.' }),
+    },
+    { additionalProperties: false },
+  ),
+  readOnly: false,
+  run: async ({ ids }, { api }) => {
+    const queue = unwrap(await api.jobs.reorder({ body: { ids } }));
+    return {
+      queued: queue.queued.map((job, index) => ({ position: index + 1, jobId: job.id, project: job.project, title: job.projectTitle, kind: job.kind })),
+      next: 'Queue order updated. The #1 queued job will start as soon as a render slot is free.',
+    };
+  },
+});
+
+const cancelJob = defineTool({
+  name: 'contentskills_cancel_job',
+  title: 'Cancel a queued or running render job',
+  description: 'Cancels a queued job before it starts, or stops an actively running render job immediately and frees its render slot for the next job in the queue.',
+  input: Type.Object({ jobId: Type.String({ description: 'The jobId to cancel (from contentskills_start_job or contentskills_get_render_queue).' }) }, { additionalProperties: false }),
+  readOnly: false,
+  run: async ({ jobId }, { api }) => {
+    const job = unwrap(await api.jobs.cancel({ params: { id: jobId } }));
+    return { jobId: job.id, project: job.project, kind: job.kind, status: job.status, error: job.error };
+  },
+});
+
+export const renderTools = [getWords, saveWords, getHistory, listTemplates, createUploadUrl, completeUpload, listFiles, startJob, getJob, getRenderQueue, reorderRenderQueue, cancelJob];

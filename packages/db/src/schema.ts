@@ -102,6 +102,8 @@ export interface JobsTable {
   input: Json<JsonObject>;
   /** What the job is doing now, in a few words. */
   step: string | null;
+  /** Ordering for queued jobs (lowest runs next). */
+  queue_order: Generated<number>;
   /** The end of the job's output. */
   log: string | null;
   error: string | null;

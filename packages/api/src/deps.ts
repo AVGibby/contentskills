@@ -6,7 +6,7 @@ import type { ObjectStorage } from '@contentskills/storage';
 import type { ServerDeps } from './server';
 import { makeApiKeyService } from './services/api-key.service';
 import { makeFileService } from './services/file.service';
-import { makeJobService } from './services/job.service';
+import { makeJobService, type LocalQueueControl } from './services/job.service';
 import { makeLibraryService } from './services/library.service';
 import { makeBrandService } from './services/brand.service';
 import { makeStudioService } from './services/studio.service';
@@ -43,6 +43,8 @@ export function makeDeps(infra: {
   allowThemePython?: boolean;
   /** Seals users' own service keys. Absent: they cannot be stored. */
   secretsKey?: string;
+  /** Local-machine controls for live render lock status, cancelling running jobs, and adjusting concurrency. */
+  localControl?: LocalQueueControl;
 }): ServerDeps {
   const catalog = indexCatalog(builtinCatalog);
   const library = makeLibraryService({ catalog, store: makeThemeStore(infra.db), assetsUrl: infra.libraryAssetsUrl });
@@ -75,6 +77,8 @@ export function makeDeps(infra: {
       isPublicUrl: infra.isPublicUrl,
       voiceOf: async (userId) => ((await settings.get(userId)).merged as { voice?: { provider?: string } }).voice?.provider,
       hasElevenLabsKey: (userId) => secrets.has(userId, 'elevenlabs'),
+      brandsFor: studio.projectBrands,
+      localControl: infra.localControl,
     }),
     marks: makeMarkService(infra.db),
     settings,

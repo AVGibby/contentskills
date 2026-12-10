@@ -39,9 +39,12 @@ export async function runCarouselJob(deps: JobDeps, job: Selectable<JobsTable>, 
     const made = join(scratch, 'out');
     const exitCode = await deps.runCommand(
       { label: 'Drawing the slides', script: SCRIPT, args: ['--style', join(scratch, 'style.json'), '--slides', join(scratch, 'slides.json'), '--out', made] },
-      { pipelineDir: deps.pipelineDir, timeoutMs: deps.commandTimeoutMs, onOutput: (chunk) => (output += chunk) },
+      { pipelineDir: deps.pipelineDir, env: deps.extraEnv, timeoutMs: deps.commandTimeoutMs, signal: deps.signal, onOutput: (chunk) => (output += chunk) },
     );
     const log = output.split(`${scratch}/`).join('').split(`${deps.pipelineDir}/`).join('').slice(-6000);
+    if (deps.signal?.aborted) {
+      return void (await finish('failed', { log, error: 'Cancelled while rendering.' }));
+    }
     const names = (await readdir(made).catch(() => [] as string[])).filter((name) => /^slide-\d{2,3}\.png$/.test(name)).sort();
     if (exitCode !== 0 || names.length === 0) {
       return void (await finish('failed', { log, error: log.trim().split('\n').slice(-6).join('\n') || 'No slides were drawn.' }));

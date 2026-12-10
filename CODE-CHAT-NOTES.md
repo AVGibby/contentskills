@@ -27,7 +27,9 @@ All 5 branches from the Dec 9 work have been merged into `main`, verified (`type
 
 ## Branches in Flight
 
-- None currently open (ready for Known Issue #2 or next backlog item on a fresh branch off `main`).
+- **`feature/render-queue-ui`** (worktree: `D:\Dev\contentskills-wt\render-queue-ui`) — Render queue visibility, reordering, cancellation (queued & running), MCP tools (`contentskills_get_render_queue`, `contentskills_reorder_render_queue`, `contentskills_cancel_job`), and allowable concurrent renders dial (1–4, default 1, Select → Apply → Confirm) backed by multi-slot `pipeline/lock.mjs` + `.pipeline-slot-N` run folders.
+  - Needs at merge: 1 additive DB migration (`20261209000000_job_queue_order.sql`, runs automatically on local startup), `npm.cmd run pipeline:sync`, and a server restart.
+  - Tests: `typecheck` 13/13, `build` 5/5 (with `/queue`), `api` 121/121 (including `queue.spec.ts`), `mcp-server` 16/16, `machine-lock.spec.ts` 8/8.
 
 ---
 

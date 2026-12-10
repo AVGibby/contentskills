@@ -9,6 +9,7 @@ import type { ReactNode } from 'react';
 import { meQuery } from '@/lib/queries/me';
 import { ago, videoState } from '@/lib/video-state';
 import { projectsQuery } from '@/lib/queries/projects';
+import { queueQuery } from '@/lib/queries/queue';
 import { env } from '@/lib/env';
 import { authClient } from '@/lib/supabase/browser';
 import { useReviewFocus } from '@/lib/review-focus';
@@ -17,6 +18,7 @@ import { BrandAvatar } from './brand-avatar';
 // Each page has a small line icon, drawn in the colour of its label.
 const LINKS = [
   { href: '/', label: 'My videos', icon: 'M4 6.5A1.5 1.5 0 0 1 5.5 5h13A1.5 1.5 0 0 1 20 6.5v11a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 17.5zM10 9.5v5l4.5-2.5z' },
+  { href: '/queue', label: 'Render queue', icon: 'M4 6h16M4 12h10M4 18h10M17 14l4 2.5-4 2.5z' },
   { href: '/library', label: 'Library', icon: 'M4 5h6v6H4zM14 5h6v6h-6zM4 15h6v4H4zM14 15h6v4h-6z' },
   { href: '/studio', label: 'Brand Studios', icon: 'M12 3l2.2 5.8L20 11l-5.8 2.2L12 19l-2.2-5.8L4 11l5.8-2.2zM19 17v4M17 19h4' },
   { href: '/gallery', label: 'Gallery', icon: 'M4 6.5A1.5 1.5 0 0 1 5.5 5h13A1.5 1.5 0 0 1 20 6.5v11a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 17.5zM4 15l4.5-4.5 4 4 2.5-2.5 5 5M15 9h.01' },
@@ -46,6 +48,12 @@ export function Shell({ children }: { children: ReactNode }) {
   const queryClient = useQueryClient();
   const me = useQuery(meQuery);
   const projects = useQuery({ ...projectsQuery, refetchInterval: 8000 });
+  const queue = useQuery(queueQuery);
+  const queueCount =
+    (queue.data?.running.length ?? 0) +
+    (queue.data?.queued.length ?? 0) +
+    (queue.data?.lock?.holders.filter((h) => h.external).length ?? 0) +
+    (queue.data?.lock?.waiters.filter((w) => w.external).length ?? 0);
 
   async function signOut() {
     await authClient().auth.signOut();
@@ -97,11 +105,14 @@ export function Shell({ children }: { children: ReactNode }) {
         <nav className="cs-nav" style={{ borderBottom: '1px solid var(--cs-line)', paddingBottom: 14 }}>
           {LINKS.map((link) => (
             <Link key={link.href} href={link.href} data-active={(link.href === '/' ? pathname === '/' || pathname.startsWith('/projects') : pathname.startsWith(link.href)) || undefined} onClick={close}>
-              <span style={{ display: 'inline-flex', alignItems: 'center', gap: 10 }}>
-                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden style={{ flex: 'none', opacity: 0.75 }}>
-                  <path d={link.icon} />
-                </svg>
-                {link.label}
+              <span style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'space-between', width: '100%', gap: 8 }}>
+                <span style={{ display: 'inline-flex', alignItems: 'center', gap: 10 }}>
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden style={{ flex: 'none', opacity: 0.75 }}>
+                    <path d={link.icon} />
+                  </svg>
+                  {link.label}
+                </span>
+                {link.href === '/queue' && queueCount > 0 && <span className="cs-count">{queueCount}</span>}
               </span>
             </Link>
           ))}

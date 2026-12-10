@@ -5,7 +5,7 @@ import type { PipelineCommand } from './commands';
 
 export type RunCommand = (
   command: PipelineCommand,
-  options: { pipelineDir: string; onOutput: (chunk: string) => void; env?: Record<string, string>; timeoutMs?: number },
+  options: { pipelineDir: string; onOutput: (chunk: string) => void; env?: Record<string, string>; timeoutMs?: number; signal?: AbortSignal },
 ) => Promise<number>;
 
 /** The only variables a pipeline process may see. Never the worker's database or storage secrets. */
@@ -24,8 +24,12 @@ export function pipelineEnv(source: NodeJS.ProcessEnv = process.env): NodeJS.Pro
 }
 
 /** Runs one pipeline script as a child process and reports its exit code. */
-export const runPipelineCommand: RunCommand = (command, { pipelineDir, onOutput, env, timeoutMs }) =>
+export const runPipelineCommand: RunCommand = (command, { pipelineDir, onOutput, env, timeoutMs, signal }) =>
   new Promise((resolvePromise, reject) => {
+    if (signal?.aborted) {
+      onOutput('\nStopped: cancelled by user.\n');
+      return resolvePromise(130);
+    }
     const childEnv: NodeJS.ProcessEnv = { ...pipelineEnv(), ...env };
     const nodeArgs: string[] = [];
     // On Windows, keep the pipeline script and every nested Node/Python/FFmpeg child console window hidden.
@@ -43,24 +47,39 @@ export const runPipelineCommand: RunCommand = (command, { pipelineDir, onOutput,
       detached: !IS_WIN,
       windowsHide: true,
     });
+    const killTree = () => {
+      try {
+        if (child.pid && IS_WIN) {
+          spawn('taskkill', ['/pid', String(child.pid), '/t', '/f'], { stdio: 'ignore', windowsHide: true });
+        } else if (child.pid) {
+          process.kill(-child.pid, 'SIGKILL');
+        }
+      } catch {
+        child.kill('SIGKILL');
+      }
+    };
+    const onAbort = () => {
+      onOutput('\nStopped: cancelled by user.\n');
+      killTree();
+    };
+    signal?.addEventListener('abort', onAbort, { once: true });
     // A piece or shader a user wrote may never finish; no job may hold a worker for ever.
     const timer = timeoutMs
       ? setTimeout(() => {
           onOutput(`\nStopped: the job ran for more than ${Math.round(timeoutMs / 60000)} minutes.\n`);
-          try {
-            if (child.pid && IS_WIN) {
-              spawn('taskkill', ['/pid', String(child.pid), '/t', '/f'], { stdio: 'ignore', windowsHide: true });
-            } else if (child.pid) {
-              process.kill(-child.pid, 'SIGKILL');
-            }
-          } catch {
-            child.kill('SIGKILL');
-          }
+          killTree();
         }, timeoutMs)
       : null;
-    child.on('close', () => timer && clearTimeout(timer));
+    child.on('close', () => {
+      if (timer) clearTimeout(timer);
+      signal?.removeEventListener('abort', onAbort);
+    });
     child.stdout.on('data', (chunk: Buffer) => onOutput(chunk.toString('utf8')));
     child.stderr.on('data', (chunk: Buffer) => onOutput(chunk.toString('utf8')));
-    child.on('error', reject);
-    child.on('close', (code) => resolvePromise(code ?? 1));
+    child.on('error', (err) => {
+      if (timer) clearTimeout(timer);
+      signal?.removeEventListener('abort', onAbort);
+      reject(err);
+    });
+    child.on('close', (code) => resolvePromise(signal?.aborted ? 130 : (code ?? 1)));
   });

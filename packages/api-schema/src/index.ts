@@ -20,7 +20,7 @@ export { ErrorResponse } from './common';
 export { LibraryItem, Template, ThemeDetail, ThemeFile, ThemeManifest, ThemeSummary } from './modules/library';
 export { ApiKey } from './modules/api-keys';
 export { ProjectFile, UploadTarget } from './modules/files';
-export { Job, JobKind } from './modules/jobs';
+export { Job, JobKind, MachineLockHolder, MachineLockWaiter, QueueJob, RenderQueueState } from './modules/jobs';
 export { Mark, MarkKind, MarkStage, MarkStatus } from './modules/marks';
 export { User } from './modules/me';
 export { BrandFile, BrandSlug, BrandSummary, CarouselJob, StudioData } from './modules/brand';

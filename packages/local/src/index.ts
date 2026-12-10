@@ -16,10 +16,9 @@ import { openLocalDatabase } from '@contentskills/db/local';
 import { buildMcpHttpServer } from '@contentskills/mcp-server/server';
 import { tools } from '@contentskills/mcp-server/tools';
 import { buildPreviewServer } from '@contentskills/preview/server';
-import { createLocalLanes, createLocalQueue, RENDER_QUEUE } from '@contentskills/queue';
+import { RENDER_QUEUE, type JobQueue } from '@contentskills/queue';
 import type { TokenVerifier } from '@contentskills/shared';
 import { createFileStorage } from '@contentskills/storage';
-import { isQuickKind } from '@contentskills/worker-render/commands';
 import { startEgressProxy } from '@contentskills/worker-render/egress-proxy';
 import { runPipelineCommand } from '@contentskills/worker-render/run-command';
 import { runJob } from '@contentskills/worker-render/run-job';
@@ -49,29 +48,15 @@ if (!existsSync(join(pipelineDir, '.tools'))) {
 }
 // The pipeline runs from a copy of this repository's library/, pipeline/ and templates/: bring it up to date, so a
 // theme or a piece changed here is what the next video is made with. Only changed files are copied.
-// By default, one job runs at a time on this computer (in .pipeline/, coordinated with external CLI renders via
-// ~/.contentskills/render.lock). Set LOCAL_PARALLEL_QUICK=true to opt back into a second parallel quick lane.
-const parallelQuick = process.env.LOCAL_PARALLEL_QUICK === 'true';
-let quickDir: string | null = null;
+// Slot 1 uses .pipeline/. When the user dials allowable concurrent renders above 1, slots 2..4 get isolated copies
+// (.pipeline-slot-N) with .tools linked as a junction so concurrent jobs never collide on theme/music files.
+let syncPipelineFn: ((options?: { target?: string }) => { copied: number; removed: number }) | null = null;
 if (process.env.PIPELINE_DIR === undefined) {
-  const { syncPipeline } = (await import(pathToFileURL(join(root, 'scripts/pipeline-sync.mjs')).href)) as { syncPipeline: (options?: { target?: string }) => { copied: number; removed: number } };
-  const synced = syncPipeline();
-  let removed = synced.removed;
-  if (parallelQuick) {
-    quickDir = `${pipelineDir}-quick`;
-    const quick = syncPipeline({ target: quickDir });
-    removed += quick.removed;
-    let linked = false;
-    try {
-      linked = lstatSync(join(quickDir, '.tools')).isSymbolicLink();
-    } catch {
-      // Not there yet.
-    }
-    // A junction on Windows needs no special rights; elsewhere this is an ordinary link.
-    if (!linked) symlinkSync(join(pipelineDir, '.tools'), join(quickDir, '.tools'), 'junction');
-  }
-  const changed = synced.copied + removed;
-  if (changed > 0) say(`Updated the pipeline from this folder (${synced.copied} files copied, ${removed} removed).`);
+  const mod = (await import(pathToFileURL(join(root, 'scripts/pipeline-sync.mjs')).href)) as { syncPipeline: (options?: { target?: string }) => { copied: number; removed: number } };
+  syncPipelineFn = mod.syncPipeline;
+  const synced = syncPipelineFn();
+  const changed = synced.copied + synced.removed;
+  if (changed > 0) say(`Updated the pipeline from this folder (${synced.copied} files copied, ${synced.removed} removed).`);
 }
 
 // --- What makes this install this install: made once, kept in .data/local.json
@@ -108,20 +93,55 @@ const { db } = database;
 if (database.applied.length > 0) say(`  database brought up to date (${database.applied.length} change${database.applied.length === 1 ? '' : 's'})`);
 const storage = createFileStorage({ dir: join(dataDir, 'storage'), baseUrl: `${url('api')}/local-storage`, secret: identity.storageSecret });
 
-// --- The render worker: one job at a time across this computer, sharing ~/.contentskills/render.lock with CLI scripts
-const { lockMachine } = (await import(pathToFileURL(join(pipelineDir, 'pipeline/lock.mjs')).href)) as {
+// --- The render worker: DB-ordered queue sharing ~/.contentskills/render.lock (1..4 slots, default 1) with CLI scripts
+type LockRelease = (() => void) & { slot: number; holderEnv: string };
+const lockMod = (await import(pathToFileURL(join(pipelineDir, 'pipeline/lock.mjs')).href)) as {
   lockMachine: (options?: {
     project?: string;
     command?: string;
     timeoutMinutes?: number;
     installSignalHandlers?: boolean;
+    exclusiveSlot?: boolean;
     onWait?: (holder: { pid: number; project?: string; command?: string }, elapsedMs: number) => void;
-  }) => Promise<() => void>;
+  }) => Promise<LockRelease>;
+  lockStatus: () => {
+    busy: boolean;
+    full: boolean;
+    maxConcurrent: number;
+    activeCount: number;
+    holders: { slot: number; pid: number; project: string; command: string; started: string }[];
+    waiters: { pid: number; project: string; command: string; queuedAt: string }[];
+  };
+  getMaxConcurrent: () => number;
+  setMaxConcurrent: (n: number) => number;
 };
+
+const slotDirs = new Map<number, { dir: string; builtinThemes: Set<string> }>();
+const baseBuiltinThemes = await builtinThemesOf(pipelineDir);
+slotDirs.set(1, { dir: pipelineDir, builtinThemes: baseBuiltinThemes });
+
+async function ensureSlotDir(slot: number): Promise<{ dir: string; builtinThemes: Set<string> }> {
+  const cached = slotDirs.get(slot);
+  if (cached) return cached;
+  if (slot <= 1 || !syncPipelineFn) return slotDirs.get(1)!;
+  const target = `${pipelineDir}-slot-${slot}`;
+  syncPipelineFn({ target });
+  let linked = false;
+  try {
+    linked = lstatSync(join(target, '.tools')).isSymbolicLink();
+  } catch {
+    // Not linked yet.
+  }
+  if (!linked) symlinkSync(join(pipelineDir, '.tools'), join(target, '.tools'), 'junction');
+  const entry = { dir: target, builtinThemes: await builtinThemesOf(target) };
+  slotDirs.set(slot, entry);
+  return entry;
+}
+
 const egress = await startEgressProxy();
 process.env.CONTENTSKILLS_EGRESS_PROXY = egress.url;
 const musicCatalog = join(pipelineDir, 'library/_shared/music/catalog.json');
-const jobDeps = {
+const baseJobDeps = {
   db,
   storage,
   pipelineDir,
@@ -132,51 +152,133 @@ const jobDeps = {
   allowThemePython: true,
   // JOB_TIMINGS=true npm start: each job's log ends with how long every step took.
   timings: process.env.JOB_TIMINGS === 'true',
-  builtinThemes: await builtinThemesOf(pipelineDir),
+  builtinThemes: baseBuiltinThemes,
   musicCatalog: existsSync(musicCatalog) ? readFileSync(musicCatalog, 'utf8') : undefined,
-  // The next waiting job of a project rejoins the queue once this one finishes.
+  // The next waiting job of a project rejoins the pump once this one finishes.
   handOff: (jobId: string) => queue.enqueue(RENDER_QUEUE, { jobId }),
   log,
 };
-const runLocked = async (deps: typeof jobDeps, jobId: string) => {
-  const row = await db
+
+const runningControllers = new Map<string, AbortController>();
+const claimingIds = new Set<string>();
+let activeWorkers = 0;
+
+/** Finds the highest-priority queued job whose project does not already have a running job. */
+async function peekNextRunnable() {
+  let query = db
     .selectFrom('jobs')
     .leftJoin('projects', 'projects.id', 'jobs.project_id')
-    .select(['jobs.id', 'jobs.kind', 'jobs.status', 'projects.name as project'])
-    .where('jobs.id', '=', jobId)
-    .executeTakeFirst();
-  if (!row || row.status !== 'queued') return;
-  const release = await lockMachine({
-    project: row.project ?? row.kind,
-    command: `job:${row.kind}`,
-    // Queued jobs wait their turn without tripping the 2-minute running heartbeat or the 45-minute command timeout.
-    timeoutMinutes: 24 * 60,
-    installSignalHandlers: false,
-    onWait: (holder) => {
-      const step = `Waiting for another render to finish (${holder.project || 'render'}, pid ${holder.pid})`;
-      void db.updateTable('jobs').set({ step }).where('id', '=', jobId).where('status', '=', 'queued').execute().catch(() => undefined);
-    },
-  });
-  try {
-    await runJob(deps, jobId);
-  } finally {
-    release();
-  }
-};
-const quickDeps = quickDir ? { ...jobDeps, pipelineDir: quickDir, builtinThemes: await builtinThemesOf(quickDir) } : jobDeps;
-const queue = quickDir
-  ? createLocalLanes(
-      { long: (message) => runJob(jobDeps, message.jobId), quick: (message) => runJob(quickDeps, message.jobId) },
-      async (message) => {
-        const job = await db.selectFrom('jobs').select('kind').where('id', '=', message.jobId).executeTakeFirst();
-        return job && isQuickKind(job.kind) ? 'quick' : 'long';
-      },
-      (error) => log.error({ err: error }, 'a job could not be run'),
+    .select(['jobs.id', 'jobs.kind', 'jobs.project_id', 'projects.name as project'])
+    .where('jobs.status', '=', 'queued')
+    .where((eb) =>
+      eb.or([
+        eb('jobs.project_id', 'is', null),
+        eb.not(eb.exists(eb.selectFrom('jobs as other').select('other.id').whereRef('other.project_id', '=', 'jobs.project_id').where('other.status', '=', 'running'))),
+      ]),
     )
-  : createLocalQueue(
-      (message) => runLocked(jobDeps, message.jobId),
-      (error) => log.error({ err: error }, 'a job could not be run'),
-    );
+    .orderBy('jobs.queue_order', 'asc')
+    .orderBy('jobs.created_at', 'asc');
+  if (claimingIds.size > 0) query = query.where('jobs.id', 'not in', [...claimingIds]);
+  return query.limit(1).executeTakeFirst();
+}
+
+function kickPump() {
+  const limit = lockMod.getMaxConcurrent();
+  while (activeWorkers < limit) {
+    activeWorkers += 1;
+    void workerFiber().catch((error) => log.error({ err: error }, 'render worker loop failed'));
+  }
+}
+
+async function workerFiber() {
+  try {
+    for (;;) {
+      if (activeWorkers > lockMod.getMaxConcurrent()) break;
+      const preview = await peekNextRunnable();
+      if (!preview) break;
+
+      const release = await lockMod.lockMachine({
+        project: preview.project ?? preview.kind,
+        command: `job:${preview.kind}`,
+        timeoutMinutes: 24 * 60,
+        installSignalHandlers: false,
+        exclusiveSlot: true,
+        onWait: (holder) => {
+          const step = `Waiting for another render to finish (${holder.project || 'render'}, pid ${holder.pid})`;
+          void db.updateTable('jobs').set({ step }).where('id', '=', preview.id).where('status', '=', 'queued').execute().catch(() => undefined);
+        },
+      });
+
+      let ranJobId: string | null = null;
+      try {
+        // Re-read the #1 queued job right after acquiring the slot so any reordering done while waiting takes effect immediately.
+        const next = await peekNextRunnable();
+        if (!next) break;
+        ranJobId = next.id;
+        claimingIds.add(next.id);
+        const slotEnv = await ensureSlotDir(release.slot);
+        const controller = new AbortController();
+        runningControllers.set(next.id, controller);
+        await runJob(
+          {
+            ...baseJobDeps,
+            pipelineDir: slotEnv.dir,
+            builtinThemes: slotEnv.builtinThemes,
+            extraEnv: release.holderEnv ? { CONTENTSKILLS_MACHINE_LOCK_HOLDER: release.holderEnv } : undefined,
+            signal: controller.signal,
+          },
+          next.id,
+        );
+      } catch (error) {
+        log.error({ err: error, jobId: ranJobId }, 'a job could not be run');
+      } finally {
+        if (ranJobId) {
+          claimingIds.delete(ranJobId);
+          runningControllers.delete(ranJobId);
+        }
+        release();
+      }
+    }
+  } finally {
+    activeWorkers = Math.max(0, activeWorkers - 1);
+  }
+}
+
+const queue: JobQueue = {
+  async enqueue() {
+    kickPump();
+  },
+  async close() {
+    for (const controller of runningControllers.values()) controller.abort();
+  },
+};
+
+const localControl = {
+  status: () => {
+    const snap = lockMod.lockStatus();
+    return {
+      busy: snap.busy,
+      full: snap.full,
+      maxConcurrent: snap.maxConcurrent,
+      activeCount: snap.activeCount,
+      holders: snap.holders.map((h) => ({ ...h, external: h.pid !== process.pid })),
+      waiters: snap.waiters.map((w) => ({ ...w, external: w.pid !== process.pid })),
+    };
+  },
+  setMaxConcurrent: async (n: number) => {
+    const saved = lockMod.setMaxConcurrent(n);
+    for (let slot = 2; slot <= saved; slot++) await ensureSlotDir(slot);
+    kickPump();
+    return saved;
+  },
+  cancelRunning: (jobId: string) => {
+    const controller = runningControllers.get(jobId);
+    if (!controller) return false;
+    controller.abort();
+    return true;
+  },
+};
+
 // A job that was running when this was last stopped never finished: say so, rather than leave it looking busy.
 await db.updateTable('jobs').set({ status: 'failed', finished_at: new Date(), step: null, error: 'ContentSkills was stopped before this finished. Start it again.' }).where('status', 'in', ['queued', 'running']).execute();
 
@@ -187,6 +289,7 @@ const api = await buildServer(
     verifier,
     storage,
     queue,
+    localControl,
     // The library's preview clips and pictures come straight from the pipeline's folder, through the preview service.
     libraryAssetsUrl: `${url('preview')}/library`,
     allowCustomCode: true,

@@ -2,6 +2,13 @@
 
 All notable local changes to this fork (`AVGibby/contentskills`) on top of `upstream/main` (`9db6bf1`) are recorded here.
 
+## [Unreleased — `feature/render-queue-ui`]
+- Added `queue_order` column & index on `public.jobs` (`supabase/migrations/20261209000000_job_queue_order.sql`) and replaced the local FIFO Promise chain in `packages/local/src/index.ts` with a DB-ordered, multi-slot worker pool that re-reads priority order right before claiming each job.
+- Upgraded `pipeline/lock.mjs` to support configurable concurrent render slots (`1..4`, default `1`, persisted in `~/.contentskills/render.config.json`), `exclusiveSlot` pooling with isolated `.pipeline-slot-N` run folders, and safe dial-down draining.
+- Added queue endpoints (`GET /v1/queue`, `PUT /v1/queue/order`, `POST /v1/jobs/:id/cancel`, `PUT /v1/queue/settings`) and `AbortSignal` process-tree cancellation in `packages/worker-render` so both queued and actively running renders can be cancelled cleanly.
+- Added MCP tools (`contentskills_get_render_queue`, `contentskills_reorder_render_queue`, `contentskills_cancel_job`) so agents can inspect, reorder, and cancel jobs when away from the computer.
+- Added the `/queue` **Render queue** page and live sidebar count badge in `packages/web` (drag-and-drop + Top/↑/↓ reordering, cancel queued / stop running with confirmation, external lock & waiter visibility, and the 1–4 allowable renders Select → Apply → Confirm dial).
+
 ## [2026-12-09] — Upstream Sync (`update/upstream-2026-12-09`, `c1b5ccc`) — Merged to `main`
 - Merged 22 upstream commits (`9db6bf1..5a5e131`):
   - Two new base themes: `newsprint` and `phosphor` (`#88`), plus their skills.

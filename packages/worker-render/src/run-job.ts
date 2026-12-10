@@ -35,6 +35,10 @@ export interface JobDeps {
   handOff?: (jobId: string) => Promise<void>;
   /** End each job's log with how long every step took (JOB_TIMINGS=true). Off unless asked for: it is for whoever is making the pipeline faster. */
   timings?: boolean;
+  /** Additional environment variables for this specific job's pipeline process (e.g., per-slot machine lock token). */
+  extraEnv?: Record<string, string>;
+  /** Abort signal used when a user cancels an actively running job from the render queue. */
+  signal?: AbortSignal;
   log: { info: (details: object, message: string) => void; error: (details: object, message: string) => void };
 }
 
@@ -82,7 +86,16 @@ export async function runJob(deps: JobDeps, jobId: string): Promise<void> {
   } finally {
     // Whatever was asked of this project meanwhile (another section to change) runs next, oldest first.
     if (job.project_id) {
-      const next = await db.selectFrom('jobs').select('id').where('project_id', '=', job.project_id).where('status', '=', 'queued').orderBy('created_at').limit(1).executeTakeFirst().catch(() => undefined);
+      const next = await db
+        .selectFrom('jobs')
+        .select('id')
+        .where('project_id', '=', job.project_id)
+        .where('status', '=', 'queued')
+        .orderBy('queue_order', 'asc')
+        .orderBy('created_at', 'asc')
+        .limit(1)
+        .executeTakeFirst()
+        .catch(() => undefined);
       if (next) await (deps.handOff ? deps.handOff(next.id) : runJob(deps, next.id));
     }
   }
@@ -97,6 +110,7 @@ async function runClaimed(deps: JobDeps, job: Selectable<JobsTable>): Promise<vo
       .updateTable('jobs')
       .set({ status, finished_at: new Date(), step: null, error: fields.error ?? null, result: json({ files: fields.files ?? [] }), ...(fields.log === undefined ? {} : { log: fields.log }) })
       .where('id', '=', jobId)
+      .where('status', '=', 'running')
       .execute();
 
   // A carousel is drawn from the brand workspace: no project, no storyboard.
@@ -154,7 +168,7 @@ async function runClaimed(deps: JobDeps, job: Selectable<JobsTable>): Promise<vo
       // A theme trial's script is data: written to a file of its own, one line per shot, for the command to read.
       trialScript: job.kind === 'trial' && Array.isArray(job.input.script) ? (job.input.script as unknown[]).filter((line): line is string => typeof line === 'string').map((line) => line.replace(/[\r\n]+/g, ' ')) : undefined,
     });
-    const env = { ...workspace.env };
+    const env = { ...workspace.env, ...deps.extraEnv };
     // With timings on, the pipeline's own scripts also say how long their parts took (pipeline/timing.mjs).
     if (deps.timings) env.CONTENTSKILLS_TIMINGS = '1';
     const voiceOf = (holder: unknown) => (holder as { voice?: { provider?: unknown } } | null)?.voice?.provider;
@@ -192,6 +206,7 @@ async function runClaimed(deps: JobDeps, job: Selectable<JobsTable>): Promise<vo
         pipelineDir: deps.pipelineDir,
         env,
         timeoutMs: deps.commandTimeoutMs,
+        signal: deps.signal,
         onOutput: (chunk) => {
           output += chunk;
           // The pipeline announces each stage on a line of its own: "— Narrate".
@@ -203,6 +218,12 @@ async function runClaimed(deps: JobDeps, job: Selectable<JobsTable>): Promise<vo
       if (exitCode !== 0) break;
     }
     clearInterval(ticker);
+    if (deps.signal?.aborted) {
+      const log = tidy(output, deps.pipelineDir, project.name).slice(-LOG_TAIL);
+      await finish('failed', { error: 'Cancelled while rendering.', log });
+      deps.log.info({ jobId, kind: job.kind }, 'job cancelled');
+      return;
+    }
     lap('Saving what was made');
     // The theme trial reports a theme it cannot write for as "skipped" and still exits cleanly: nothing was made, so say so.
     if (job.kind === 'trial' && exitCode === 0 && /\bskipped:/.test(output)) exitCode = 1;

@@ -2,7 +2,7 @@ import { Type, type Static } from 'typebox';
 import { Timestamp, Uuid } from '../common';
 import { defineRoute } from '../route';
 import { ProjectFile } from './files';
-import { ProjectName } from './projects';
+import { ProjectBrand, ProjectName } from './projects';
 
 const Nullable = <T extends Parameters<typeof Type.Union>[0][number]>(schema: T) =>
   Type.Union([schema, Type.Null()]);
@@ -78,6 +78,67 @@ export const Job = Type.Object({
   finishedAt: Nullable(Timestamp),
 });
 export type Job = Static<typeof Job>;
+
+export const QueueJob = Type.Object({
+  id: Uuid,
+  /** Project slug, or null for a brand-workspace carousel job. */
+  project: Nullable(ProjectName),
+  /** Human-readable title (project title, brand display name, or slug). */
+  projectTitle: Type.String(),
+  brand: Nullable(ProjectBrand),
+  kind: JobKind,
+  status: Type.Union([Type.Literal('queued'), Type.Literal('running'), Type.Literal('succeeded'), Type.Literal('failed')]),
+  /** Ordering among queued jobs (lowest runs next). */
+  queueOrder: Type.Integer(),
+  revision: Type.Integer(),
+  section: Nullable(Type.String()),
+  step: Nullable(Type.String()),
+  error: Nullable(Type.String()),
+  createdAt: Timestamp,
+  startedAt: Nullable(Timestamp),
+  finishedAt: Nullable(Timestamp),
+});
+export type QueueJob = Static<typeof QueueJob>;
+
+export const MachineLockHolder = Type.Object({
+  slot: Type.Integer(),
+  pid: Type.Integer(),
+  project: Type.String(),
+  command: Type.String(),
+  started: Type.String(),
+  external: Type.Boolean(),
+});
+export type MachineLockHolder = Static<typeof MachineLockHolder>;
+
+export const MachineLockWaiter = Type.Object({
+  pid: Type.Integer(),
+  project: Type.String(),
+  command: Type.String(),
+  queuedAt: Type.String(),
+  external: Type.Boolean(),
+});
+export type MachineLockWaiter = Static<typeof MachineLockWaiter>;
+
+export const RenderQueueState = Type.Object({
+  /** Allowable concurrent renders on this machine (1..4, default 1). */
+  maxConcurrent: Type.Integer({ minimum: 1, maximum: 4 }),
+  /** True when the concurrency dial can be adjusted (local single-machine mode). */
+  canAdjustConcurrency: Type.Boolean(),
+  /** Live machine lock holders (including external CLI scripts) and waiters; null in hosted mode. */
+  lock: Nullable(
+    Type.Object({
+      busy: Type.Boolean(),
+      full: Type.Boolean(),
+      activeCount: Type.Integer(),
+      holders: Type.Array(MachineLockHolder),
+      waiters: Type.Array(MachineLockWaiter),
+    }),
+  ),
+  running: Type.Array(QueueJob),
+  queued: Type.Array(QueueJob),
+  recent: Type.Array(QueueJob),
+});
+export type RenderQueueState = Static<typeof RenderQueueState>;
 
 export const jobs = {
   start: defineRoute({
@@ -199,5 +260,40 @@ export const jobs = {
     tags: ['jobs'],
     params: Type.Object({ id: Uuid }),
     response: Job,
+  }),
+  queue: defineRoute({
+    method: 'GET',
+    path: '/v1/queue',
+    auth: 'user',
+    summary: 'The render queue: running jobs, queued jobs in order, recent history, and machine lock status',
+    tags: ['jobs'],
+    response: RenderQueueState,
+  }),
+  reorder: defineRoute({
+    method: 'PUT',
+    path: '/v1/queue/order',
+    auth: 'user',
+    summary: 'Rearrange the order of queued render jobs',
+    tags: ['jobs'],
+    body: Type.Object({ ids: Type.Array(Uuid, { minItems: 1, maxItems: 200 }) }, { additionalProperties: false }),
+    response: RenderQueueState,
+  }),
+  cancel: defineRoute({
+    method: 'POST',
+    path: '/v1/jobs/:id/cancel',
+    auth: 'user',
+    summary: 'Cancel a queued or running render job',
+    tags: ['jobs'],
+    params: Type.Object({ id: Uuid }),
+    response: QueueJob,
+  }),
+  updateSettings: defineRoute({
+    method: 'PUT',
+    path: '/v1/queue/settings',
+    auth: 'user',
+    summary: 'Update the allowable concurrent renders on this computer (1 to 4)',
+    tags: ['jobs'],
+    body: Type.Object({ maxConcurrent: Type.Integer({ minimum: 1, maximum: 4 }) }, { additionalProperties: false }),
+    response: Type.Object({ maxConcurrent: Type.Integer({ minimum: 1, maximum: 4 }) }),
   }),
 };
