@@ -1,16 +1,18 @@
 import {comicStage, C, look, up, fit, capH, measure, glyphs, letterOn, plate, captionBox, spark, slabPath, scaleTo, span, spring, easeOut, leave, vel} from '../../kit.js';
 
 // Overlay: a name plate. A lopsided slab pops out from a point and overshoots, a darker plate
-// drops out from under it, and the name and role letter themselves on. `y` is the top edge.
+// drops out from under it, and the name and role letter themselves on. `y` is the top edge; `x` the left edge
+// and `width` the widest the name may set (both optional, for a plate beside a face rather than across the frame).
+// The role line is white on the dark plate so it reads on a phone (`roleColor` overrides it).
 export const meta = {duration: 4, live: true};
 export const defaults = {name: 'ALEX RIVERA', role: 'MAKES THINGS MOVE', y: 1540, accent: 'red'};
 
 export function mount(el, props = defaults) {
-  const stage = comicStage(el, {overlay: true}), {root} = stage, ink = look(props.accent), y = props.y, x0 = 60, h = 140, o = {role: 'slab'};
-  const name = up(props.name), size = fit(name, 760, 104, o), cap = capH(size, o), w = measure(name, size, o) + 110;
-  const role = up(props.role), rsize = fit(role, 700, 50, o), rcap = capH(rsize, o), rw = measure(role, rsize, o) + 70, rh = rcap + 44;
+  const stage = comicStage(el, {overlay: true}), {root} = stage, ink = look(props.accent), y = props.y, x0 = props.x ?? 60, mw = props.width ?? 760, h = 140, o = {role: 'slab'};
+  const name = up(props.name), size = fit(name, mw, 104, o), cap = capH(size, o), w = measure(name, size, o) + 110;
+  const role = up(props.role), rsize = fit(role, Math.min(700, mw), 50, o), rcap = capH(rsize, o), rw = measure(role, rsize, o) + 70, rh = rcap + 44;
   const g = root.append('g').attr('transform', `translate(${x0} ${y + h / 2})`).append('g');
-  const under = g.append('g'), sub = plate(under, {fill: C.ink, stroke: C.ink, drop: 0, cut: 16}), roleLetters = glyphs(under, role, 64, h / 2 + rh / 2 + rcap / 2 - 2, rsize, {role: 'slab', flat: true, color: ink.alt});
+  const under = g.append('g'), sub = plate(under, {fill: C.ink, stroke: C.ink, drop: 0, cut: 16}), roleLetters = glyphs(under, role, 64, h / 2 + rh / 2 + rcap / 2 - 2, rsize, {role: 'slab', flat: true, color: props.roleColor ?? C.white});
   const slab = plate(g, {fill: ink.accent, cut: 40}).box(0, -h / 2, w, h), letters = glyphs(g, name, 44, cap / 2, size, {role: 'slab', flat: true, color: ink.on});
   const star = spark(root, x0 + w + 6, y - 6, 34, C.yellow);
   return {

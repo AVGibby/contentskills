@@ -643,6 +643,20 @@
    "piece": "overlays/cheat-poster",
    "over": true,
    "description": "Full-frame cutaway. A one-page cheat sheet laid out like the real thing (terms, bar chart, formula, remember list) with a sticky note landing last. Props: word, kicker, topic, terms, formula, remember, sticky, labels."
+  },
+  {
+   "id": "contact-sheet",
+   "name": "Contact sheet",
+   "group": "Accents",
+   "piece": "overlays/contact-sheet",
+   "description": "Full frame, for behind the person: rows of frames from the creator's own clips (images), one row per video with a file name and timecodes, scrolling up a dark lightbox while a glowing band scans down and lights each frame it passes. At transcribeAt a TRANSCRIBING chip lands and transcript lines (lines) type in under each row name. images, title, lines, speed, scanEvery, transcribeAt."
+  },
+  {
+   "id": "catalog-doc",
+   "name": "Catalog doc",
+   "group": "Accents",
+   "piece": "overlays/catalog-doc",
+   "description": "Full frame, for behind the person: a pale document page writing itself on a dark desk, a WRITING chip, and one row per catalog field: the label lands at its at, the value types in on the right. Labels run down the left edge and values down the right, so rows read beside the speaker. title, sub, rows [{label, value, at}], writingAt."
   }
  ]
 }

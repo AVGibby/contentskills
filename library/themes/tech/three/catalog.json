@@ -35,7 +35,7 @@
    "name": "Frame corridor",
    "group": "Backdrops",
    "piece": "three/frame-corridor",
-   "description": "A slow even dolly down an endless gallery corridor of thin white portrait frames, studio-light pictures hanging on both walls and fading into the charcoal ahead. speed, tones."
+   "description": "A slow even dolly down an endless gallery corridor of thin white portrait frames, studio-light pictures hanging on both walls and fading into the charcoal ahead. speed, tones. images: stills for the wall pictures (else sample stills)."
   },
   {
    "id": "slab-word",
@@ -50,6 +50,13 @@
    "group": "Backdrops",
    "piece": "three/bokeh-sweep",
    "description": "Out-of-focus warm and cool studio light over charcoal with a broad white light sweep crossing on a diagonal and lifting the discs it passes. Loops. count, tones, sweeps."
+  },
+  {
+   "id": "clip-archive",
+   "name": "Clip archive",
+   "group": "Panels",
+   "piece": "three/clip-archive",
+   "description": "A wall of the creator's own video thumbnails (images) in depth, the camera drifting past: messy and crooked with dim file names, then at scanAt a glowing beam sweeps down over scanFor lighting a frame and a tick on every tile, then at sortAt the tiles fly into a neat grid with a tag chip each (tags). Made for behind the person. images, count, cols, scanAt, scanFor, sortAt, tags, names."
   }
  ]
 }
