@@ -54,6 +54,7 @@ export function Shell({ children }: { children: ReactNode }) {
     (queue.data?.queued.length ?? 0) +
     (queue.data?.lock?.holders.filter((h) => h.external).length ?? 0) +
     (queue.data?.lock?.waiters.filter((w) => w.external).length ?? 0);
+  const queueSlots = queue.data?.maxConcurrent ?? 1;
 
   async function signOut() {
     await authClient().auth.signOut();
@@ -112,7 +113,11 @@ export function Shell({ children }: { children: ReactNode }) {
                   </svg>
                   {link.label}
                 </span>
-                {link.href === '/queue' && queueCount > 0 && <span className="cs-count">{queueCount}</span>}
+                {link.href === '/queue' && (
+                  <span className="cs-count" style={{ fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' }}>
+                    {queueCount} / {queueSlots}
+                  </span>
+                )}
               </span>
             </Link>
           ))}
