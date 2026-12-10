@@ -215,6 +215,35 @@ agent ("make me a theme from minimal with my colours and the Sora font").
 
 Browse it all playing live on the **Library** page of the web app. The **Gallery** page shows finished videos.
 
+## One render at a time (machine-wide render lock)
+
+On your own computer, ContentSkills runs **one render job at a time** across the web app, MCP tools, and pipeline scripts, sharing a single machine-wide lock at `~/.contentskills/render.lock`.
+
+External scripts (for example a brand folder's own FFmpeg or Python render script) can join the exact same line with `pipeline/lock.mjs`:
+
+```sh
+# Check who holds the lock and what is waiting (exit 0 = free, exit 1 = busy)
+node pipeline/lock.mjs --status
+
+# Wait for the machine lock (up to 45 min, printing a status line every minute), run a command, and release on exit/crash
+node pipeline/lock.mjs --run --project my-short -- ffmpeg -y -i input.mp4 output.mp4
+```
+
+Example from Python (e.g. a brand repo's render script):
+
+```python
+import subprocess, sys
+
+LOCK = r"D:\Dev\contentskills\pipeline\lock.mjs"  # adjust to your ContentSkills path
+
+subprocess.run(
+    ["node", LOCK, "--run", "--project", "my-short-01", "--", sys.executable, "tools/make_short.py"],
+    check=True,
+)
+```
+
+Options: `--project <name>` (label shown in `--status` and wait messages), `--timeout <minutes>` (default `45`), `--no-wait` (fail immediately instead of waiting). Set `CONTENTSKILLS_RENDER_LOCK=<path>` to override the lock file path.
+
 ## Host it or make it your own
 
 For developers. Nobody needs this section to make videos.

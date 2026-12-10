@@ -26,7 +26,7 @@ import {effectsPython, browserBinary} from './tools.mjs';
 import {openDraft} from './browser.mjs';
 import {cacheDir, effectStamps, fileStamp, fingerprint, footageFrameKeys, frameStore, passStamp, prune, readStyle, sha, shotFrameKeys} from './cache.mjs';
 import {requireApproval} from './approve.mjs';
-import {lockProject} from './lock.mjs';
+import {lockRender} from './lock.mjs';
 import {clocked, clockedSync} from './timing.mjs';
 import {readManifest, writeManifest, remember, withRangeFrom} from './segments.mjs';
 
@@ -119,7 +119,7 @@ export async function combineFootage(project, storyboard, scale, {only = null, s
   const edl = storyboard.overlays?.some(o => o.props?.use === 'project') ? readProjectJson(project, 'edit/edl.json') : null;      // as pipeline/draft/footage.js does
   if (storyboard.captions && storyboard.captionPlacement !== 'fixed') {
     // a patch runs beside other patches: the caption map is shared scratch, so it is made under the project's render lock
-    const release = patch ? await lockProject(project) : null;
+    const release = patch ? await lockRender(project) : null;
     try { await clocked('mapping where graphics sit, for the captions', () => mapOccupancy(project, timeline, outDir)); } finally { release?.(); }
   }      // where captions must not go; part of the frame keys
   const {keys, under, person} = await clocked('working out which frames changed', () => footageFrameKeys(project, storyboard, timeline, {scale, frames, words: timeline.words, edl, browser: browserBinary()}));
@@ -227,7 +227,7 @@ export async function combineFootage(project, storyboard, scale, {only = null, s
     console.log(`Patching section ${range.id} (${secs(range.start)}–${secs(range.end)} s) · ${own.length} half-second chunks at ${W}x${H}`);
     const counts = await makeChunks(own);
     patch.onState?.('queued');
-    const release = await lockProject(project);
+    const release = await lockRender(project);
     try {
       patch.onState?.('assembling');
       const t = performance.now(), manifest = readManifest(project);
@@ -413,6 +413,6 @@ export function options(args) {
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  try { const {project, ...rest} = options(process.argv.slice(2)); if (project) await (await import('./lock.mjs')).lockProject(project); await combine(project, rest); }
+  try { const {project, ...rest} = options(process.argv.slice(2)); if (project) await (await import('./lock.mjs')).lockRender(project); await combine(project, rest); }
   catch (error) { console.error(error.message); process.exitCode = 1; }
 }

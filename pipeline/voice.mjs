@@ -15,6 +15,7 @@ import {settings} from './settings.mjs';
 import {voiceProvider} from './timeline.js';
 import {voicePython, voiceModels} from './tools.mjs';
 import {checkRecorded, cutTake} from './voice-recorded.mjs';
+import {lockRender} from './lock.mjs';
 
 try {
   const argv = process.argv.slice(2), valued = ['--from', '--shot', '--accept'], option = name => argv.includes(name) ? argv[argv.indexOf(name) + 1] : null;
@@ -25,6 +26,7 @@ try {
   const storyboard = readStoryboard(project);
   // these only mean something with a recording: without this, a slip would narrate with the storyboard's voice (and spend credits on a paid one)
   if (!option('--from') && ['--shot', '--accept', '--list'].some(flag => argv.includes(flag))) throw Error('--shot, --accept and --list go with --from <recording>.');
+  await lockRender(project);
   if (option('--from')) { if (!cutTake(project, option('--from'), {only: ids('--shot') ?? null, accept: ids('--accept') ?? [], list: argv.includes('--list')}).ok) process.exitCode = 1; process.exit(); }
   const provider = voiceProvider(storyboard, readVoice(project), settings());
   if (provider === 'recorded') checkRecorded(project);

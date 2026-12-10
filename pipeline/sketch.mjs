@@ -15,6 +15,7 @@ import {root, readLibrary, libraryOf, readStoryboard, readVoice} from './check.m
 import {openDraft} from './browser.mjs';
 import {combineFootage} from './combine.mjs';
 import {browserBinary, effectsPython} from './tools.mjs';
+import {lockRender} from './lock.mjs';
 
 const SCALE = .35, LETTERS = 'ABCDEFGH';
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[c]));
@@ -107,6 +108,7 @@ const args = process.argv.slice(2), project = args.find(a => !a.startsWith('--')
 try {
   if (!project) throw Error('Usage: npm run sketch <project> [-- --cols 4]');
   const storyboard = readStoryboard(project), out = join(root, 'projects', project, 'out', 'sketch'), raw = join(out, '.raw'), panelsDir = join(out, 'panels');
+  await lockRender(project);
   rmSync(out, {recursive: true, force: true}); mkdirSync(raw, {recursive: true}); mkdirSync(panelsDir, {recursive: true});
   const board = storyboard.footage ? await footagePanels(project, storyboard, raw) : await shotPanels(project, storyboard, raw);
   if (args.includes('--cols')) board.cols = Number(args[args.indexOf('--cols') + 1]) || board.cols;

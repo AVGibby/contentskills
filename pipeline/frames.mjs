@@ -21,6 +21,7 @@ import {combineFootage} from './combine.mjs';
 import {preview} from './qa.mjs';
 import {clockedSync} from './timing.mjs';
 import {DEFAULT_FORMAT} from './timeline.js';
+import {lockRender} from './lock.mjs';
 
 const args = process.argv.slice(2), flag = (name, fallback) => args.includes(name) ? Number(args[args.indexOf(name) + 1]) : fallback;
 const flags = ['--scale', '--from', '--to', '--fps', '--cols', '--width', '--strip'], project = args.find((a, i) => !a.startsWith('--') && !flags.includes(args[i - 1]));
@@ -52,6 +53,7 @@ try {
   if (scenes && !scenes.length && scenes.alone) throw Error(`"${project}" has no sections yet, so there are no storyboard frames to draw. Add sections to the storyboard first.`);
   if (!times.length) throw Error('Usage: node pipeline/frames.mjs <project> <seconds> [...]   or   --from <s> --to <s> [--fps 4]');
   const only = [...new Set(times.map(t => Math.max(0, Math.min(total - 1, Math.round(t * fps)))))].sort((a, b) => a - b);
+  await lockRender(project);
   rmSync(join(root, 'projects', project, 'out', 'frames'), {recursive: true, force: true});
   const {output} = await combineFootage(project, storyboard, flag('--scale', .5), {only, noCache: args.includes('--no-cache')});
   console.log(`Wrote ${only.length} frame(s) to projects/${project}/out/frames/`);

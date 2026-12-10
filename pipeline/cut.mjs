@@ -23,6 +23,7 @@ import {fileURLToPath} from 'node:url';
 import {root} from './check.mjs';
 import {effectsPython, transcribePython, transcribeModels} from './tools.mjs';
 import {houseLufs} from './settings.mjs';
+import {lockRender} from './lock.mjs';
 
 const FADE = .008, HIGHPASS = 'highpass=f=80', CEILING = -1.5, CEILING_MARGIN = 1;
 // The house level: the user's voice loudness from settings (audio.voiceLufs; default -14, the social-video level), with
@@ -108,6 +109,7 @@ export function levelVoice(media, words, out, target, dir) {
 if (process.argv[1] === fileURLToPath(import.meta.url) && process.argv.includes('--relevel')) try {
   const argv = process.argv.slice(2), project = argv.find(a => !a.startsWith('--') && argv[argv.indexOf(a) - 1] !== '--lufs');
   if (!/^[a-z0-9-]+$/.test(project || '')) throw Error('Usage: node pipeline/cut.mjs <project> --relevel [--lufs <LUFS>]');
+  await lockRender(project);
   const dir = join(root, 'projects', project, 'edit'), clean = join(dir, 'clean.mp4'), keep = join(dir, 'clean-before-relevel.mp4'), rough = join(dir, '.rough.mp4');
   const target = argv.includes('--lufs') ? Number(argv[argv.indexOf('--lufs') + 1]) : HOUSE();
   if (!existsSync(keep)) copyFileSync(clean, keep);
@@ -122,6 +124,7 @@ else if (process.argv[1] === fileURLToPath(import.meta.url)) try {
   const argv = process.argv.slice(2), forPlan = ['--gap', '--pad-in', '--pad-out', '--drop', '--keep', '--pad-end', '--tight', '--sounds'], valued = [...forPlan, '--lufs'];
   const plain = argv.filter((a, i) => !a.startsWith('--') && !valued.includes(argv[i - 1])), [project, video, given] = plain;
   if (!/^[a-z0-9-]+$/.test(project || '') || !video) throw Error('Usage: node pipeline/cut.mjs <project> <video file> [words.json] [--list] [--gap 0.15] [--drop 12-15,40] [--keep 3-4] [--sounds 12.3-12.9]');
+  await lockRender(project);
   const source = resolve(video), dir = join(root, 'projects', project, 'edit'), target = Number(argv[argv.indexOf('--lufs') + 1]) || HOUSE();
   mkdirSync(dir, {recursive: true});
   const rawWords = join(dir, 'raw-words.json'), planFile = join(dir, '.plan.json'), rough = join(dir, '.rough.mov'), clean = join(dir, 'clean.mp4');

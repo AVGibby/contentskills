@@ -9,7 +9,7 @@ export type RunCommand = (
 ) => Promise<number>;
 
 /** The only variables a pipeline process may see. Never the worker's database or storage secrets. */
-const PASSED = ['PATH', 'HOME', 'LANG', 'LC_ALL', 'TMPDIR', 'TZ', 'CHROME_PATH', 'CHROME_BIN', 'CHROME_SANDBOX', 'DISPLAY', 'XAUTHORITY', 'UV_CACHE_DIR', 'XDG_CACHE_HOME'];
+const PASSED = ['PATH', 'HOME', 'USERPROFILE', 'LANG', 'LC_ALL', 'TMPDIR', 'TEMP', 'TMP', 'TZ', 'CHROME_PATH', 'CHROME_BIN', 'CHROME_SANDBOX', 'DISPLAY', 'XAUTHORITY', 'UV_CACHE_DIR', 'XDG_CACHE_HOME'];
 
 const IS_WIN = process.platform === 'win32';
 const WINDOWS_HELPER_DIR = resolve(import.meta.dirname, '../windows');

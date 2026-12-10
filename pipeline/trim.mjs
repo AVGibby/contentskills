@@ -27,7 +27,7 @@ import {root} from './check.mjs';
 import {measureLoudness} from './cut.mjs';
 import {effectsPython} from './tools.mjs';
 import {frameStore} from './cache.mjs';
-import {lockProject} from './lock.mjs';
+import {lockRender} from './lock.mjs';
 import {readJobs, readManifest, writeManifest} from './segments.mjs';
 import {readReview, writeReview} from './review-store.mjs';
 
@@ -263,7 +263,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) try {
     if (!told) { console.log(`Waiting for ${drawing.map(j => j.section).join(', ')} to finish splicing in…`); told = true; }
     await new Promise(r => setTimeout(r, 1500));
   }
-  const release = await lockProject(project);
+  const release = await lockRender(project);
   try { trim(project, wanted); } finally { release(); }
   if (argv.includes('--make')) makeAfterTrim(project);
 } catch (error) { console.error(error.message); process.exitCode = 1; }

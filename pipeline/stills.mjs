@@ -10,12 +10,14 @@ import {buildTimeline, checkStoryboard, describe} from './timeline.js';
 import {root, readLibrary, libraryOf, readStoryboard, readVoice} from './check.mjs';
 import {openDraft} from './browser.mjs';
 import {preview} from './qa.mjs';
+import {lockRender} from './lock.mjs';
 
 let draft;
 try {
   const project = process.argv[2], storyboard = readStoryboard(project), problems = checkStoryboard(storyboard, readLibrary(storyboard.theme), null, libraryOf);
   if (problems.length) throw Error('Fix the storyboard first:\n' + problems.map(p => '  - ' + p).join('\n'));
   const timeline = buildTimeline(storyboard, 'all', readVoice(project)), {width, height} = timeline.format;
+  await lockRender(project);
   const dir = join(root, 'projects', project, 'out', 'review');
   rmSync(dir, {recursive: true, force: true}); mkdirSync(dir, {recursive: true});
   draft = await openDraft(project, {width, height, scale: .35});
