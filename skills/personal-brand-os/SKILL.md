@@ -142,7 +142,7 @@ Call `contentskills_open_brand_studio {tab: "week"}` and share the link in chat.
 For each of the 7 rows in `calendar.md`, write `weeks/YYYY-MM-DD/0N-<day>-<platform>-<format>/post.md` with `contentskills_write_brand_file` (~20–30 lines, strictly passing the Anti-AI-Slop Filter in [references/platform-playbooks.md](references/platform-playbooks.md)). The Studio reads exactly these parts of a post card:
 - The folder name: two digits, a dash, then the day (`01-mon-…`, `02-tue-…`). A folder that does not start with two digits is not shown as a post.
 - `# <Title>` on the first line.
-- Metadata lines (`**Day:**`, `**Platform:**`, `**Format:**`, `**Pillar:**`, `**Goal:**`, `**DM Keyword:**`, `**Status:**`; optionally `**Date:** YYYY-MM-DD`, otherwise the date comes from the week's Monday and the day)
+- Metadata lines (`**Day:**`, `**Date:** YYYY-MM-DD`, `**Time:**` e.g. `6:00 PM CST`, `**Platform:**`, `**Format:**`, `**Pillar:**`, `**Goal:**`, `**DM Keyword:**`, `**Status:**`, and `**Project:** <project-slug>` whenever a ContentSkills video project exists for that post so the Studio's Storyboard button links straight to it)
 - `## Hook` (1 punchy line)
 - `## Script` (for short videos: tight 15–40s spoken script)
 - `## Caption` / `## Post Copy` / `## Thread` (ready to post). For an X thread write `**Platform:** X` and each tweet as its own paragraph starting `**1/5:**`, `**2/5:**` …; the board then shows the tweets one by one.

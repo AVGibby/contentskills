@@ -46,6 +46,14 @@ export const Section = Type.Object({
 });
 export type Section = Static<typeof Section>;
 
+export const ProjectBrand = Type.Object({
+  slug: Type.String(),
+  displayName: Type.String(),
+  accent: Type.String(),
+  avatar: Nullable(Type.String()),
+});
+export type ProjectBrand = Static<typeof ProjectBrand>;
+
 export const ProjectSummary = Type.Object({
   name: ProjectName,
   title: Nullable(Type.String()),
@@ -63,6 +71,8 @@ export const ProjectSummary = Type.Object({
   preview: Nullable(Type.Object({ kind: Type.Union([Type.Literal('video'), Type.Literal('image')]), url: Type.String() })),
   /** What is going on with it, for the list of videos: notes waiting for the agent, a job running now, a last change that failed. */
   activity: Type.Object({ openNotes: Type.Integer(), working: Type.Boolean(), failed: Type.Boolean() }),
+  /** The Brand Studio this video belongs to, when linked by a post or storyboard; null otherwise. */
+  brand: Nullable(ProjectBrand),
   createdAt: Timestamp,
   updatedAt: Timestamp,
 });

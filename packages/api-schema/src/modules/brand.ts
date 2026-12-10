@@ -7,11 +7,30 @@ import { ProjectName } from './projects';
 const Nullable = <T extends Parameters<typeof Type.Union>[0][number]>(schema: T) => Type.Union([schema, Type.Null()]);
 
 const FOLDERS = '(references|raw-videos|style|weeks)(/[A-Za-z0-9_][A-Za-z0-9_-]{0,80}){0,4}/[A-Za-z0-9_][A-Za-z0-9_.-]{0,76}';
+/** A brand's URL slug, for example `my-brand` or `acme-studio`. */
+export const BrandSlug = Type.String({ pattern: '^[a-z0-9][a-z0-9-]{0,40}$' });
 /** A text file of the brand workspace: a calendar, a post, a style and its instructions. */
 export const BrandTextPath = Type.String({ pattern: `^${FOLDERS}\\.(md|json)$` });
 /** A picture or clip of the brand workspace: slides, a post's video, references, raw clips, an avatar. */
 export const BrandMediaPath = Type.String({ pattern: `^${FOLDERS}\\.(png|jpg|jpeg|webp|mp4|mov|webm)$` });
 const Prefix = Type.String({ pattern: '^(references|raw-videos|style|weeks)(/[A-Za-z0-9_][A-Za-z0-9_.-]{0,80}){0,5}/?$' });
+const AccentColor = Type.String({ pattern: '^#[0-9a-fA-F]{6}$' });
+
+export const BrandSummary = Type.Object({
+  slug: Type.String(),
+  displayName: Type.String(),
+  handle: Type.String(),
+  description: Type.String(),
+  accent: Type.String(),
+  avatar: Nullable(Type.String()),
+  isDefault: Type.Boolean(),
+  weekCount: Type.Integer(),
+  postCount: Type.Integer(),
+  latestWeekLabel: Nullable(Type.String()),
+  createdAt: Type.String(),
+  updatedAt: Type.String(),
+});
+export type BrandSummary = Static<typeof BrandSummary>;
 
 export const BrandFile = Type.Object({
   id: Uuid,
@@ -32,6 +51,7 @@ const StudioPost = Type.Object({
   day: Type.String(),
   dateIso: Type.String(),
   dateLabel: Type.String(),
+  time: Type.String(),
   platform: Type.String(),
   format: Type.String(),
   pillar: Type.String(),
@@ -44,6 +64,10 @@ const StudioPost = Type.Object({
   /** Links to the slides, in order. */
   slides: Type.Array(Type.String()),
   video: Nullable(Type.String()),
+  /** Linked ContentSkills video project slug, if this post is being edited in a project. */
+  project: Type.String(),
+  /** Preview still from the linked project when the final video has not been copied here yet. */
+  projectThumb: Nullable(Type.String()),
   tweets: Type.Array(Type.String()),
 });
 const CarouselStyle = Type.Object({ id: Type.String(), label: Type.String(), desc: Type.String(), isDefault: Type.Boolean(), slides: Type.Array(Type.String()), colors: Look, fonts: Fonts, instructions: Type.String() });
@@ -68,7 +92,15 @@ const VideoStyle = Type.Object({
  * (skills/personal-brand-os/scripts/open-viewer.mjs, scanStudioData), with links the browser can open.
  */
 export const StudioData = Type.Object({
-  brand: Type.Object({ displayName: Type.String(), handle: Type.String(), avatar: Nullable(Type.String()), accent: Type.String() }),
+  brand: Type.Object({
+    slug: Type.String(),
+    displayName: Type.String(),
+    handle: Type.String(),
+    description: Type.String(),
+    avatar: Nullable(Type.String()),
+    accent: Type.String(),
+    isDefault: Type.Boolean(),
+  }),
   active: Type.Object({ carousel: Type.String(), carouselLabel: Type.String(), video: Type.String(), videoLabel: Type.String() }),
   weeks: Type.Array(Type.Object({ id: Type.String(), startDate: Type.String(), label: Type.String(), posts: Type.Array(StudioPost) })),
   carouselStyles: Type.Object({
@@ -95,6 +127,70 @@ export const CarouselJob = Type.Object({
 export type CarouselJob = Static<typeof CarouselJob>;
 
 export const brand = {
+  listBrands: defineRoute({
+    method: 'GET',
+    path: '/v1/brands',
+    auth: 'user',
+    summary: 'List all of your Brand Studios',
+    tags: ['brand'],
+    response: Type.Object({ brands: Type.Array(BrandSummary) }),
+  }),
+  createBrand: defineRoute({
+    method: 'POST',
+    path: '/v1/brands',
+    auth: 'user',
+    summary: 'Create a new Brand Studio',
+    tags: ['brand'],
+    body: Type.Object(
+      {
+        slug: BrandSlug,
+        displayName: Type.String({ minLength: 1, maxLength: 80 }),
+        handle: Type.Optional(Type.String({ maxLength: 60 })),
+        description: Type.Optional(Type.String({ maxLength: 300 })),
+        accent: Type.Optional(AccentColor),
+        brandBrief: Type.Optional(Type.String({ maxLength: 100_000 })),
+      },
+      { additionalProperties: false },
+    ),
+    response: BrandSummary,
+  }),
+  updateBrand: defineRoute({
+    method: 'PATCH',
+    path: '/v1/brands/:slug',
+    auth: 'user',
+    summary: 'Update a Brand Studio’s name, handle, description, accent or brief',
+    tags: ['brand'],
+    params: Type.Object({ slug: BrandSlug }),
+    body: Type.Object(
+      {
+        displayName: Type.Optional(Type.String({ minLength: 1, maxLength: 80 })),
+        handle: Type.Optional(Type.String({ maxLength: 60 })),
+        description: Type.Optional(Type.String({ maxLength: 300 })),
+        accent: Type.Optional(AccentColor),
+        brandBrief: Type.Optional(Type.String({ maxLength: 100_000 })),
+      },
+      { additionalProperties: false },
+    ),
+    response: BrandSummary,
+  }),
+  deleteBrand: defineRoute({
+    method: 'DELETE',
+    path: '/v1/brands/:slug',
+    auth: 'session',
+    summary: 'Delete a non-default Brand Studio and all of its workspace files',
+    tags: ['brand'],
+    params: Type.Object({ slug: BrandSlug }),
+    response: Type.Object({ deleted: Type.Boolean() }),
+  }),
+  setPrimaryBrand: defineRoute({
+    method: 'POST',
+    path: '/v1/brands/:slug/primary',
+    auth: 'user',
+    summary: 'Make this Brand Studio your primary brand',
+    tags: ['brand'],
+    params: Type.Object({ slug: BrandSlug }),
+    response: BrandSummary,
+  }),
   renderCarousel: defineRoute({
     method: 'POST',
     path: '/v1/brand/carousels',
@@ -103,6 +199,8 @@ export const brand = {
     tags: ['brand'],
     body: Type.Object(
       {
+        /** Optional brand slug. Defaults to your primary Brand Studio. */
+        brand: Type.Optional(BrandSlug),
         /** The style to draw in, for example `style/carousels/warm-paper/style.json`. */
         style: BrandTextPath,
         /** The slides to draw, for example `weeks/2026-11-30/01-mon-ig-carousel/_src/slides.json`. */
@@ -129,7 +227,7 @@ export const brand = {
     auth: 'user',
     summary: 'The files of your brand workspace: weeks, posts, slides, styles, references, raw clips',
     tags: ['brand'],
-    querystring: Type.Object({ prefix: Type.Optional(Prefix) }),
+    querystring: Type.Object({ prefix: Type.Optional(Prefix), brand: Type.Optional(BrandSlug) }),
     response: Type.Object({ files: Type.Array(BrandFile) }),
   }),
   readText: defineRoute({
@@ -138,7 +236,7 @@ export const brand = {
     auth: 'user',
     summary: 'Read a text file of the brand workspace',
     tags: ['brand'],
-    querystring: Type.Object({ path: BrandTextPath }),
+    querystring: Type.Object({ path: BrandTextPath, brand: Type.Optional(BrandSlug) }),
     response: Type.Object({ path: Type.String(), text: Type.String() }),
   }),
   writeText: defineRoute({
@@ -147,7 +245,7 @@ export const brand = {
     auth: 'user',
     summary: 'Write a text file of the brand workspace (a calendar, a post, a style)',
     tags: ['brand'],
-    body: Type.Object({ path: BrandTextPath, text: Type.String({ maxLength: 200_000 }) }, { additionalProperties: false }),
+    body: Type.Object({ brand: Type.Optional(BrandSlug), path: BrandTextPath, text: Type.String({ maxLength: 200_000 }) }, { additionalProperties: false }),
     response: BrandFile,
   }),
   createUpload: defineRoute({
@@ -156,7 +254,7 @@ export const brand = {
     auth: 'user',
     summary: 'Get a link to send a picture or clip into the brand workspace',
     tags: ['brand'],
-    body: Type.Object({ path: BrandMediaPath }, { additionalProperties: false }),
+    body: Type.Object({ brand: Type.Optional(BrandSlug), path: BrandMediaPath }, { additionalProperties: false }),
     response: Type.Object({ file: BrandFile, upload: UploadTarget }),
   }),
   copyFromProject: defineRoute({
@@ -166,7 +264,7 @@ export const brand = {
     summary: 'Copy a picture or clip from one of your video projects into the brand workspace',
     tags: ['brand'],
     body: Type.Object(
-      { project: ProjectName, file: Type.String({ pattern: '^(out|assets|raw)(/[A-Za-z0-9_][A-Za-z0-9_-]{0,80}){0,3}/[A-Za-z0-9_][A-Za-z0-9_.-]{0,100}\\.(png|jpg|jpeg|webp|mp4|mov|webm)$' }), to: BrandMediaPath },
+      { brand: Type.Optional(BrandSlug), project: ProjectName, file: Type.String({ pattern: '^(out|assets|raw)(/[A-Za-z0-9_][A-Za-z0-9_-]{0,80}){0,3}/[A-Za-z0-9_][A-Za-z0-9_.-]{0,100}\\.(png|jpg|jpeg|webp|mp4|mov|webm)$' }), to: BrandMediaPath },
       { additionalProperties: false },
     ),
     response: BrandFile,
@@ -178,7 +276,7 @@ export const brand = {
     summary: 'Copy a picture or clip from the brand workspace into one of your video projects, to work on it there',
     tags: ['brand'],
     body: Type.Object(
-      { file: BrandMediaPath, project: ProjectName, to: Type.String({ pattern: '^(assets|raw)(/[A-Za-z0-9_][A-Za-z0-9_-]{0,80}){0,3}/[A-Za-z0-9_][A-Za-z0-9_.-]{0,100}\\.(png|jpg|jpeg|webp|mp4|mov|webm)$' }) },
+      { brand: Type.Optional(BrandSlug), file: BrandMediaPath, project: ProjectName, to: Type.String({ pattern: '^(assets|raw)(/[A-Za-z0-9_][A-Za-z0-9_-]{0,80}){0,3}/[A-Za-z0-9_][A-Za-z0-9_.-]{0,100}\\.(png|jpg|jpeg|webp|mp4|mov|webm)$' }) },
       { additionalProperties: false },
     ),
     response: Type.Object({ project: Type.String(), path: Type.String(), bytes: Nullable(Type.Integer()) }),
@@ -198,7 +296,7 @@ export const brand = {
     auth: 'user',
     summary: 'Remove a file, or everything under a folder, from the brand workspace',
     tags: ['brand'],
-    querystring: Type.Object({ prefix: Prefix }),
+    querystring: Type.Object({ prefix: Prefix, brand: Type.Optional(BrandSlug) }),
     response: Type.Object({ deleted: Type.Integer() }),
   }),
   studioData: defineRoute({
@@ -207,6 +305,7 @@ export const brand = {
     auth: 'user',
     summary: 'The Brand Studio: your weeks and posts, carousel styles and video styles',
     tags: ['brand'],
+    querystring: Type.Object({ brand: Type.Optional(BrandSlug) }),
     response: StudioData,
   }),
   setDefault: defineRoute({
@@ -215,7 +314,7 @@ export const brand = {
     auth: 'user',
     summary: 'Make a carousel style or a video style the default (a video style also becomes your style profile)',
     tags: ['brand'],
-    body: Type.Object({ kind: Type.Union([Type.Literal('carousel'), Type.Literal('video')]), id: Type.String({ pattern: '^[A-Za-z0-9][A-Za-z0-9_-]{0,60}$' }) }, { additionalProperties: false }),
+    body: Type.Object({ brand: Type.Optional(BrandSlug), kind: Type.Union([Type.Literal('carousel'), Type.Literal('video')]), id: Type.String({ pattern: '^[A-Za-z0-9][A-Za-z0-9_-]{0,60}$' }) }, { additionalProperties: false }),
     response: Type.Object({ carousel: Type.String(), video: Type.String() }),
   }),
 };
