@@ -1,3 +1,6 @@
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { builtinCatalog, indexCatalog, resolveCustomTheme, validateCustomTheme, type CustomTheme } from '../src';
 
@@ -14,7 +17,7 @@ const theme = (changes: Partial<CustomTheme> = {}): CustomTheme => ({
 describe('built-in catalog', () => {
   it('carries every theme of the library, each look with pieces to use, and the empty starter', () => {
     const themes = catalog.all().filter((collection) => collection.kind === 'theme');
-    expect(themes).toHaveLength(18);
+    expect(themes).toHaveLength(20);
     // Blank is the empty theme a from-scratch theme starts as: no scenes of its own, by design.
     expect(catalog.get('blank')?.categories.find((category) => category.id === 'scenes')?.items).toHaveLength(0);
     for (const collection of themes.filter((theme) => theme.slug !== 'blank')) {
@@ -25,7 +28,7 @@ describe('built-in catalog', () => {
     expect(catalog.get('shared')?.categories.find((c) => c.id === 'sfx')?.items).toHaveLength(29);
     expect(catalog.get('ui/claude')?.kind).toBe('kit');
     // Only some themes read their palette from theme.json; the catalog says which.
-    expect(themes.filter((collection) => collection.recolorable).map((collection) => collection.slug).sort()).toEqual(['blank', 'collage', 'editorial', 'psychedelic', 'tech']);
+    expect(themes.filter((collection) => collection.recolorable).map((collection) => collection.slug).sort()).toEqual(['blank', 'collage', 'editorial', 'newsprint', 'phosphor', 'psychedelic', 'tech']);
   });
 
   it('has no two items with the same id in one category', () => {
@@ -34,6 +37,22 @@ describe('built-in catalog', () => {
         const ids = category.items.map((item) => item.id);
         expect(new Set(ids).size, `${collection.slug}/${category.id}`).toBe(ids.length);
       }
+    }
+  });
+});
+
+describe('skills', () => {
+  // Skill loaders (the plugin, the MCP skills extension) skip a skill whose description is empty or over 1,024 characters.
+  it('gives every skill in skills/ a name and a description of 1 to 1,024 characters', () => {
+    const dir = fileURLToPath(new URL('../../../skills', import.meta.url));
+    const ids = readdirSync(dir).filter((id) => existsSync(join(dir, id, 'SKILL.md')));
+    expect(ids.length).toBeGreaterThan(10);
+    for (const id of ids) {
+      const front = /^---\n([\s\S]*?)\n---\n/.exec(readFileSync(join(dir, id, 'SKILL.md'), 'utf8'))?.[1] ?? '';
+      const field = (name: string) => new RegExp(`^${name}:\\s*(.*)$`, 'm').exec(front)?.[1]?.replace(/^"|"$/g, '') ?? '';
+      expect(field('name'), id).toBe(id);
+      expect(field('description').length, `${id}: description length`).toBeGreaterThan(0);
+      expect(field('description').length, `${id}: description length`).toBeLessThanOrEqual(1024);
     }
   });
 });

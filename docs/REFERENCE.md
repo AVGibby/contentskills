@@ -550,7 +550,7 @@ Full-screen cutaways are skipped by the face checks.
 **How captions keep clear.** In footage projects each caption phrase picks a spot: the
 bottom of the safe zone, under the chin, above the head, then smaller sizes. It re-checks every frame and jumps to a
 clear spot if a graphic or the face moves into it. With no clear spot it gives up the safe zone first, then overlap with
-graphics, and never the face. `"captionPlacement": "fixed"` keeps each caption style's own position. `"noVoice": true` says nobody speaks (the reaction-demo template: music only, or no sound until one is added in the app), so the voice level and the silence checks are skipped. `"captionsOnGraphics": true` says the captions sit on a graphic on purpose (the watchlist template runs them inside its media window), so `captions-collide` is not checked; every other caption check still is. A caption word written differently from how it is said carries what is heard: `{"text": "/poster", "start": 1.4, "end": 2.3, "solo": true, "spoken": ["slash", "poster"]}` in `words.json` (`solo` keeps it a caption of its own), and `captions-heard` counts those heard words as shown. Write such a word with `contentskills_get_words` and `contentskills_save_words` (fields beyond `text`, `start` and `end` are kept).
+graphics, and never the face. `"captionPlacement": "fixed"` keeps each caption style's own position; a caption wider than the app safe zone there (a very long word) shrinks about its own centre to fit it. `"noVoice": true` says nobody speaks (the reaction-demo template: music only, or no sound until one is added in the app), so the voice level and the silence checks are skipped. `"captionsOnGraphics": true` says the captions sit on a graphic on purpose (the watchlist template runs them inside its media window), so `captions-collide` is not checked; every other caption check still is. A caption word written differently from how it is said carries what is heard: `{"text": "/poster", "start": 1.4, "end": 2.3, "solo": true, "spoken": ["slash", "poster"]}` in `words.json` (`solo` keeps it a caption of its own), and `captions-heard` counts those heard words as shown. Write such a word with `contentskills_get_words` and `contentskills_save_words` (fields beyond `text`, `start` and `end` are kept).
 
 **Files it uses.** The `make` job writes `out/layout.json` (face, caption box, words, size and colours on every frame,
 and the words the captions come from) and, for footage, `out/occupancy.json` (where graphics are drawn, 5 times a
@@ -730,6 +730,15 @@ What each theme contains (overlays live in `panels/` in gta6, `scenes/` in minim
   the moment, with options in `"props"`, `"where": "all"` and `"amount": 1`. The same file holds two looks, `cop_lights`
   (group Lighting) and `color_grade` (group Look), listed in every theme's filters. The person is found with the
   lighting models.
+- **Edit effects** (`contentskills_list_library_items {slug: "shared", category: "edit-fx"}`, code in
+  `library/_shared/edit_fx.py` with one file per effect in `library/_shared/edit-fx/`): full-frame looks that keep
+  the person's cut-out in front — `layers_3d`, `sunset_rise`, `scrapbook_cutout`, `neon_storyboard`, `title_slice`,
+  `giant_city`, `schedule_week`; and seven in real 3D (three.js objects in front of and behind the person, with
+  shadows on both; `library/_shared/edit3d.py`, one file each in `library/_shared/edit-fx/3d/`, how to write one in its
+  README) — `claw_machine`, `foil_inflate`, `gift_unbox`, `glass_shatter`, `block_castle`, `origami_flock`,
+  `domino_platforms`. Every word on screen is an option in `"props"` (see the catalog), e.g.
+  `{"name": "giant_city", "at": 2, "seconds": 3, "where": "all", "amount": 1, "props": {"word": "EDIT"}}`.
+  Ask for them in plain words ("put the city effect at 2 seconds with the word LAUNCH").
 - **Shared by all themes:** the `shared` collection (`contentskills_list_themes` lists it; its categories include
   `sfx`, `signature` and `voiceover`): the piece loader, caption engine, effects and transition engines, sample clip,
   and the models (face detector, person segmenter) run on the workers.
