@@ -100,9 +100,19 @@ export function setMaxConcurrent(value) {
   if (!lockFile) return next;
   const cfgFile = configPathFor(lockFile);
   mkdirSync(dirname(cfgFile), {recursive: true});
+  const payload = JSON.stringify({maxConcurrent: next, updatedAt: new Date().toISOString()}, null, 2) + '\n';
   const tmp = `${cfgFile}.${process.pid}.${Date.now()}.tmp`;
-  writeFileSync(tmp, JSON.stringify({maxConcurrent: next, updatedAt: new Date().toISOString()}, null, 2) + '\n');
-  renameSync(tmp, cfgFile);
+  writeFileSync(tmp, payload);
+  try {
+    renameSync(tmp, cfgFile);
+  } catch (err) {
+    try { unlinkSync(tmp); } catch {}
+    if (err && (err.code === 'EPERM' || err.code === 'EACCES' || err.code === 'EBUSY')) {
+      writeFileSync(cfgFile, payload);
+    } else {
+      throw err;
+    }
+  }
   return next;
 }
 

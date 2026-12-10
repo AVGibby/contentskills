@@ -149,13 +149,18 @@ async function runClaimed(deps: JobDeps, job: Selectable<JobsTable>): Promise<vo
     const tail = tidy(output, deps.pipelineDir, project.name).slice(-LOG_TAIL);
     if (tail === flushed) return;
     flushed = tail;
-    await db.updateTable('jobs').set({ log: tail, step }).where('id', '=', jobId).execute().catch(() => undefined);
+    await db.updateTable('jobs').set({ log: tail, step }).where('id', '=', jobId).where('status', '=', 'running').execute().catch(() => undefined);
+  };
+  const finishCancelled = async (log: string) => {
+    await finish('failed', { error: 'Cancelled while rendering.', log });
+    // If the cancel endpoint already transitioned status to 'failed' before child teardown finished, still clear step and save the final log tail.
+    await db.updateTable('jobs').set({ step: null, ...(log ? { log } : {}) }).where('id', '=', jobId).where('status', '=', 'failed').execute().catch(() => undefined);
   };
   let beats = 0;
   const ticker = setInterval(() => {
     void flush();
     // Every ten seconds: still alive. The API fails a running job that has gone quiet.
-    if (++beats % 5 === 0) void db.updateTable('jobs').set({ heartbeat_at: new Date() }).where('id', '=', jobId).execute().catch(() => undefined);
+    if (++beats % 5 === 0) void db.updateTable('jobs').set({ heartbeat_at: new Date() }).where('id', '=', jobId).where('status', '=', 'running').execute().catch(() => undefined);
   }, 2000);
 
   try {
@@ -168,6 +173,12 @@ async function runClaimed(deps: JobDeps, job: Selectable<JobsTable>): Promise<vo
       // A theme trial's script is data: written to a file of its own, one line per shot, for the command to read.
       trialScript: job.kind === 'trial' && Array.isArray(job.input.script) ? (job.input.script as unknown[]).filter((line): line is string => typeof line === 'string').map((line) => line.replace(/[\r\n]+/g, ' ')) : undefined,
     });
+    if (deps.signal?.aborted) {
+      clearInterval(ticker);
+      await finishCancelled('\nStopped: cancelled by user.\n'.trim());
+      deps.log.info({ jobId, kind: job.kind }, 'job cancelled');
+      return;
+    }
     const env = { ...workspace.env, ...deps.extraEnv };
     // With timings on, the pipeline's own scripts also say how long their parts took (pipeline/timing.mjs).
     if (deps.timings) env.CONTENTSKILLS_TIMINGS = '1';
@@ -220,7 +231,7 @@ async function runClaimed(deps: JobDeps, job: Selectable<JobsTable>): Promise<vo
     clearInterval(ticker);
     if (deps.signal?.aborted) {
       const log = tidy(output, deps.pipelineDir, project.name).slice(-LOG_TAIL);
-      await finish('failed', { error: 'Cancelled while rendering.', log });
+      await finishCancelled(log);
       deps.log.info({ jobId, kind: job.kind }, 'job cancelled');
       return;
     }

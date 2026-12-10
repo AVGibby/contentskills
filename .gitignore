@@ -18,6 +18,7 @@ node-compile-cache/
 /.data/
 /.pipeline/
 /.pipeline-quick/
+/.pipeline-slot-*/
 .turbo/
 dist/
 *.tsbuildinfo

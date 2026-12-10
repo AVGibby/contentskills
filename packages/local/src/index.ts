@@ -117,25 +117,44 @@ const lockMod = (await import(pathToFileURL(join(pipelineDir, 'pipeline/lock.mjs
 };
 
 const slotDirs = new Map<number, { dir: string; builtinThemes: Set<string> }>();
+const slotDirPromises = new Map<number, Promise<{ dir: string; builtinThemes: Set<string> }>>();
 const baseBuiltinThemes = await builtinThemesOf(pipelineDir);
 slotDirs.set(1, { dir: pipelineDir, builtinThemes: baseBuiltinThemes });
 
-async function ensureSlotDir(slot: number): Promise<{ dir: string; builtinThemes: Set<string> }> {
+function ensureSlotDir(slot: number): Promise<{ dir: string; builtinThemes: Set<string> }> {
   const cached = slotDirs.get(slot);
-  if (cached) return cached;
-  if (slot <= 1 || !syncPipelineFn) return slotDirs.get(1)!;
-  const target = `${pipelineDir}-slot-${slot}`;
-  syncPipelineFn({ target });
-  let linked = false;
-  try {
-    linked = lstatSync(join(target, '.tools')).isSymbolicLink();
-  } catch {
-    // Not linked yet.
+  if (cached) return Promise.resolve(cached);
+  if (slot <= 1 || !syncPipelineFn) return Promise.resolve(slotDirs.get(1)!);
+  const inflight = slotDirPromises.get(slot);
+  if (inflight) return inflight;
+  const promise = (async () => {
+    const target = `${pipelineDir}-slot-${slot}`;
+    syncPipelineFn({ target });
+    let linked = false;
+    try {
+      linked = lstatSync(join(target, '.tools')).isSymbolicLink();
+    } catch {
+      // Not linked yet.
+    }
+    if (!linked) symlinkSync(join(pipelineDir, '.tools'), join(target, '.tools'), 'junction');
+    const entry = { dir: target, builtinThemes: await builtinThemesOf(target) };
+    slotDirs.set(slot, entry);
+    return entry;
+  })().finally(() => {
+    slotDirPromises.delete(slot);
+  });
+  slotDirPromises.set(slot, promise);
+  return promise;
+}
+
+// Bring any already-created or configured extra slot folders (.pipeline-slot-2..4) up to date at startup too.
+if (syncPipelineFn) {
+  const configuredMax = lockMod.getMaxConcurrent();
+  for (let slot = 2; slot <= 4; slot++) {
+    if (slot <= configuredMax || existsSync(`${pipelineDir}-slot-${slot}`)) {
+      await ensureSlotDir(slot);
+    }
   }
-  if (!linked) symlinkSync(join(pipelineDir, '.tools'), join(target, '.tools'), 'junction');
-  const entry = { dir: target, builtinThemes: await builtinThemesOf(target) };
-  slotDirs.set(slot, entry);
-  return entry;
 }
 
 const egress = await startEgressProxy();
@@ -161,9 +180,19 @@ const baseJobDeps = {
 
 const runningControllers = new Map<string, AbortController>();
 const claimingIds = new Set<string>();
+const activeProjectIds = new Set<string>();
+let activeCarouselCount = 0;
 let activeWorkers = 0;
+let stopping = false;
+let claimChain: Promise<void> = Promise.resolve();
 
-/** Finds the highest-priority queued job whose project does not already have a running job. */
+function withClaimLock<T>(fn: () => Promise<T>): Promise<T> {
+  const next = claimChain.then(fn, fn);
+  claimChain = next.then(() => undefined, () => undefined);
+  return next;
+}
+
+/** Finds the highest-priority queued job whose project does not already have a running or tearing-down job. */
 async function peekNextRunnable() {
   let query = db
     .selectFrom('jobs')
@@ -172,8 +201,23 @@ async function peekNextRunnable() {
     .where('jobs.status', '=', 'queued')
     .where((eb) =>
       eb.or([
-        eb('jobs.project_id', 'is', null),
-        eb.not(eb.exists(eb.selectFrom('jobs as other').select('other.id').whereRef('other.project_id', '=', 'jobs.project_id').where('other.status', '=', 'running'))),
+        ...(activeCarouselCount === 0
+          ? [
+              eb.and([
+                eb('jobs.project_id', 'is', null),
+                eb.not(
+                  eb.exists(
+                    eb.selectFrom('jobs as other').select('other.id').where('other.project_id', 'is', null).whereRef('other.owner_id', '=', 'jobs.owner_id').where('other.status', '=', 'running'),
+                  ),
+                ),
+              ]),
+            ]
+          : []),
+        eb.and([
+          eb('jobs.project_id', 'is not', null),
+          eb.not(eb.exists(eb.selectFrom('jobs as other').select('other.id').whereRef('other.project_id', '=', 'jobs.project_id').where('other.status', '=', 'running'))),
+          ...(activeProjectIds.size > 0 ? [eb('jobs.project_id', 'not in', [...activeProjectIds])] : []),
+        ]),
       ]),
     )
     .orderBy('jobs.queue_order', 'asc')
@@ -182,7 +226,20 @@ async function peekNextRunnable() {
   return query.limit(1).executeTakeFirst();
 }
 
+/** Atomically reserves the #1 runnable queued job in memory so two slots never pick the same job. */
+async function reserveNextRunnable() {
+  return withClaimLock(async () => {
+    const next = await peekNextRunnable();
+    if (!next) return null;
+    claimingIds.add(next.id);
+    if (next.project_id) activeProjectIds.add(next.project_id);
+    else activeCarouselCount += 1;
+    return next;
+  });
+}
+
 function kickPump() {
+  if (stopping) return;
   const limit = lockMod.getMaxConcurrent();
   while (activeWorkers < limit) {
     activeWorkers += 1;
@@ -193,7 +250,7 @@ function kickPump() {
 async function workerFiber() {
   try {
     for (;;) {
-      if (activeWorkers > lockMod.getMaxConcurrent()) break;
+      if (stopping || activeWorkers > lockMod.getMaxConcurrent()) break;
       const preview = await peekNextRunnable();
       if (!preview) break;
 
@@ -209,16 +266,14 @@ async function workerFiber() {
         },
       });
 
-      let ranJobId: string | null = null;
+      let reserved: Awaited<ReturnType<typeof reserveNextRunnable>> = null;
       try {
-        // Re-read the #1 queued job right after acquiring the slot so any reordering done while waiting takes effect immediately.
-        const next = await peekNextRunnable();
-        if (!next) break;
-        ranJobId = next.id;
-        claimingIds.add(next.id);
+        // Re-read and atomically reserve the #1 queued job right after acquiring the slot so reordering takes effect and two fibers never collide.
+        reserved = await reserveNextRunnable();
+        if (!reserved) break;
         const slotEnv = await ensureSlotDir(release.slot);
         const controller = new AbortController();
-        runningControllers.set(next.id, controller);
+        runningControllers.set(reserved.id, controller);
         await runJob(
           {
             ...baseJobDeps,
@@ -227,20 +282,29 @@ async function workerFiber() {
             extraEnv: release.holderEnv ? { CONTENTSKILLS_MACHINE_LOCK_HOLDER: release.holderEnv } : undefined,
             signal: controller.signal,
           },
-          next.id,
+          reserved.id,
         );
       } catch (error) {
-        log.error({ err: error, jobId: ranJobId }, 'a job could not be run');
+        log.error({ err: error, jobId: reserved?.id ?? null }, 'a job could not be run');
       } finally {
-        if (ranJobId) {
-          claimingIds.delete(ranJobId);
-          runningControllers.delete(ranJobId);
+        if (reserved) {
+          claimingIds.delete(reserved.id);
+          runningControllers.delete(reserved.id);
+          if (reserved.project_id) activeProjectIds.delete(reserved.project_id);
+          else activeCarouselCount = Math.max(0, activeCarouselCount - 1);
         }
         release();
       }
     }
   } finally {
     activeWorkers = Math.max(0, activeWorkers - 1);
+    if (activeWorkers === 0 && !stopping) {
+      void peekNextRunnable()
+        .then((pending) => {
+          if (pending && !stopping) kickPump();
+        })
+        .catch(() => undefined);
+    }
   }
 }
 
@@ -459,14 +523,22 @@ web.on('exit', (code) => {
   if (code !== null && code !== 0) console.error('The web app stopped. Run npm start again; if it keeps stopping, run npm run setup.');
 });
 
-let stopping = false;
+const stopWeb = () => {
+  if (!web.pid) return;
+  if (process.platform === 'win32') {
+    spawn('taskkill', ['/pid', String(web.pid), '/t', '/f'], { stdio: 'ignore', windowsHide: true });
+  } else {
+    web.kill();
+  }
+};
+
 for (const signal of ['SIGINT', 'SIGTERM'] as const) {
   process.on(signal, () => {
     if (stopping) return;
     stopping = true;
     say('\nStopping…');
-    web.kill();
-    void Promise.allSettled([api.close(), preview.close(), mcp.close(), egress.close()])
+    stopWeb();
+    void Promise.allSettled([queue.close(), api.close(), preview.close(), mcp.close(), egress.close()])
       .then(() => database.close())
       .finally(() => process.exit(0));
   });

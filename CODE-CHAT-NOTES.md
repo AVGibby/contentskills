@@ -1,6 +1,6 @@
 # ContentSkills Code Chat Notes
 
-Last updated: 2026-12-09  
+Last updated: 2026-12-10  
 Repo: `D:\Dev\contentskills` · Remote `origin`: `https://AVGibby@github.com/AVGibby/contentskills.git` · `upstream`: `https://github.com/blotato/contentskills`
 
 ---
@@ -16,6 +16,7 @@ All 5 branches from the Dec 9 work have been merged into `main`, verified (`type
 5. `fix/machine-wide-render-lock` (`0e7e3b1`) — Machine-wide `~/.contentskills/render.lock`, `--status` / `--run` CLI, single-lane local queue, and 15 locked pipeline scripts.
 6. `update/upstream-2026-12-09` (`c1b5ccc`) — Synced 22 upstream commits (`9db6bf1..5a5e131`: `newsprint` and `phosphor` themes, 14 edit effects, caption safe-zone/shrink fixes, checker fixes, `lean-make` stock-render guard + temp dir, music-bed fix, settings page MCP URL fix); regenerated `catalog.gen.json` (20 themes, 3036 items).
 7. `feature/render-queue-ui` (`6fa9ccc`) — DB-ordered render queue (`queue_order`), `/queue` web UI + live sidebar badge, drag-and-drop + Top/↑/↓ reordering, queued & running job cancellation (`AbortSignal` process-tree kill), MCP tools (`contentskills_get_render_queue`, `contentskills_reorder_render_queue`, `contentskills_cancel_job`), and 1–4 allowable concurrent renders dial (Select → Apply → Confirm) backed by multi-slot `pipeline/lock.mjs` + `.pipeline-slot-N`.
+8. `fix/queue-menu-order` (`9deb784`) & `fix/queue-menu-badge` (`a6ee2d6`) — Moved **Render queue** to the bottom of the left sidebar menu and updated its right-side count badge to always display `<#-videos> / <render-slots>` (e.g., `0 / 1`, `0 / 2`).
 
 ### Backup & Worktree State
 - Safety backup branches preserved on `origin`:
@@ -28,7 +29,7 @@ All 5 branches from the Dec 9 work have been merged into `main`, verified (`type
 
 ## Branches in Flight
 
-- None currently open (ready for Known Issue #2 or next backlog item on a fresh branch off `main`).
+- `fix/queue-hardening` (in `D:\Dev\contentskills-wt\queue-hardening`, tested and pushed to `origin`, awaiting merge approval): ignores `/.pipeline-slot-*/` in `.gitignore`, serializes multi-slot worker job reservation + `activeProjectIds` teardown isolation + clean Windows `SIGINT`/`SIGTERM` shutdown in `packages/local`, guards cancelled-job `step`/`log` updates in `worker-render`, matches legacy `workspace_slug = 'default'` brands on carousel queue items, and adds Windows NTFS rename fallback in `pipeline/lock.mjs` `setMaxConcurrent`.
 
 ---
 
