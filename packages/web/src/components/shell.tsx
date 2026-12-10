@@ -18,11 +18,11 @@ import { BrandAvatar } from './brand-avatar';
 // Each page has a small line icon, drawn in the colour of its label.
 const LINKS = [
   { href: '/', label: 'My videos', icon: 'M4 6.5A1.5 1.5 0 0 1 5.5 5h13A1.5 1.5 0 0 1 20 6.5v11a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 17.5zM10 9.5v5l4.5-2.5z' },
-  { href: '/queue', label: 'Render queue', icon: 'M4 6h16M4 12h10M4 18h10M17 14l4 2.5-4 2.5z' },
   { href: '/library', label: 'Library', icon: 'M4 5h6v6H4zM14 5h6v6h-6zM4 15h6v4H4zM14 15h6v4h-6z' },
   { href: '/studio', label: 'Brand Studios', icon: 'M12 3l2.2 5.8L20 11l-5.8 2.2L12 19l-2.2-5.8L4 11l5.8-2.2zM19 17v4M17 19h4' },
   { href: '/gallery', label: 'Gallery', icon: 'M4 6.5A1.5 1.5 0 0 1 5.5 5h13A1.5 1.5 0 0 1 20 6.5v11a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 17.5zM4 15l4.5-4.5 4 4 2.5-2.5 5 5M15 9h.01' },
   { href: '/settings', label: 'Connect and settings', icon: 'M5 7h9M18 7h1M5 17h1M10 17h9M16 5v4M8 15v4' },
+  { href: '/queue', label: 'Render queue', icon: 'M4 6h16M4 12h10M4 18h10M17 14l4 2.5-4 2.5z' },
 ];
 
 export function SidebarIcon() {
