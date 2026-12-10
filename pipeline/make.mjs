@@ -13,13 +13,13 @@ import {root, readStoryboard} from './check.mjs';
 import {combine, options} from './combine.mjs';
 import {qa} from './qa.mjs';
 import {requireApproval} from './approve.mjs';
-import {lockProject} from './lock.mjs';
+import {lockRender} from './lock.mjs';
 
 try {
   const {project, ...rest} = options(process.argv.slice(2));
   // a full make writes out/cut.mp4, the video they watch: full size unless --scale is given. Sections stay draft size.
   if (!rest.section && !process.argv.includes('--scale')) rest.scale = 1;
-  if (project) await lockProject(project);     // one render of a project at a time (pipeline/lock.mjs)
+  if (project) await lockRender(project);     // one render on this machine at a time (pipeline/lock.mjs)
   const step = (label, script) => {
     console.log(`\n— ${label}`);
     if (spawnSync(process.execPath, [join(root, 'pipeline', script), project], {stdio: rest.section ? ['inherit', 'ignore', 'inherit'] : 'inherit'}).status !== 0) throw Error(`Stopped at: ${label}`);

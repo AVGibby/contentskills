@@ -15,6 +15,7 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {browserBinary, root} from './tools.mjs';
 import {quoteMarks} from '../library/_shared/quote-marks.js';
+import {lockRender} from './lock.mjs';
 
 const args = process.argv.slice(2), flags = {quote: []}, rest = [];
 for (let i = 0; i < args.length; i++) {
@@ -87,6 +88,7 @@ const inPage = `(async (selector, maxHeight, post) => {
   return {x, y, width: w, height: h, words, title: document.title};
 })(${JSON.stringify(flags.selector ?? null)}, ${maxHeight}, ${Boolean(post)})`;
 
+const releaseLock = await lockRender(project);
 const profile = mkdtempSync(join(tmpdir(), 'contentskills-clip-'));
 const chrome = spawn(browserBinary(), ['--headless', '--remote-debugging-port=0', '--hide-scrollbars', '--no-first-run', `--user-data-dir=${profile}`,
   '--user-agent=Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0 Safari/537.36', 'about:blank'], {stdio: ['ignore', 'ignore', 'pipe']});
@@ -126,4 +128,4 @@ try {
   console.log(`In a storyboard: {"piece": "overlays/source-clip", "props": {"src": "/projects/${project}/sources/${name}.png", "label": "${post ? 'X' : site}", "quotes": [{"text": "…", "at": 0.6}]}}`);
   for (const q of quotes) console.log(q.marks.length ? `"${q.text}"\n  "marks": ${JSON.stringify(q.marks.map(m => ({...m, at: .6, style: 'marker'})))}` : `"${q.text}": NOT FOUND on the captured block (check the wording, or capture a larger block with --selector).`);
   if (!words.length) console.log('No words were found in the block: the page may be an image, or blocked. Look at the picture before using it.');
-} catch (error) { console.error(`Could not capture ${address}: ${error.message}`); process.exitCode = 1; } finally { await close(); }
+} catch (error) { console.error(`Could not capture ${address}: ${error.message}`); process.exitCode = 1; } finally { await close(); releaseLock(); }

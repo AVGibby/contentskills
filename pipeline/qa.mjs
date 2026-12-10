@@ -8,6 +8,7 @@ import {join} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {root, effectsPython} from './tools.mjs';
 import {inspect} from './inspect.mjs';
+import {lockRender} from './lock.mjs';
 
 function check(args) {
   const result = spawnSync(effectsPython(), [join(root, 'pipeline/qa.py'), '--distinct-findings-exit', ...args], {stdio: 'inherit'});
@@ -30,5 +31,10 @@ export async function qa(args) {
 export async function preview(project) { console.log('\n— Quality check (preview)'); await inspect(project); return check([project, '--preview']); }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  try { const args = process.argv.slice(2); process.exitCode = args.includes('--preview') ? await preview(args.find(a => !a.startsWith('--'))) : await qa(args); } catch (error) { console.error(error.message); process.exitCode = error.exitCode ?? 1; }
+  try {
+    const args = process.argv.slice(2);
+    const project = args.find(a => !a.startsWith('--'));
+    const release = await lockRender(project);
+    try { process.exitCode = args.includes('--preview') ? await preview(project) : await qa(args); } finally { release(); }
+  } catch (error) { console.error(error.message); process.exitCode = error.exitCode ?? 1; }
 }

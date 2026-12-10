@@ -13,6 +13,7 @@ import {join} from 'node:path';
 import {root, readStoryboard} from './check.mjs';
 import {combineFootage} from './combine.mjs';
 import {readManifest, setJob} from './segments.mjs';
+import {lockRender} from './lock.mjs';
 
 const args = process.argv.slice(2), value = name => args.includes(name) ? args[args.indexOf(name) + 1] : undefined;
 const valued = ['--label', '--marks', '--jobs'], [project, section] = args.filter((a, i) => !a.startsWith('--') && !valued.includes(args[i - 1]));
@@ -26,6 +27,7 @@ try {
   if (!storyboard.footage) throw Error(`${project} is a shot storyboard: patches work on footage videos. Use npm run make ${project}.`);
   if (existsSync(join(root, 'projects', project, 'edit', '.footage-stale'))) throw Error(`${project} was trimmed since the last make: run npm run make ${project} once first.`);
   if (!readManifest(project)) throw Error(`out/cut.mp4 has no record of how it was made yet. Run npm run make ${project} once (full size); after that, sections can be patched.`);
+  await lockRender(project);
   const marks = (value('--marks') || '').split(',').filter(Boolean);
   const state = s => setJob(project, jobId, {state: s, pid: process.pid, ...(marks.length ? {marks} : {}), ...(value('--label') ? {label: value('--label')} : {})});
   state('rendering');

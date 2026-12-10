@@ -21,6 +21,7 @@ import {settings} from './settings.mjs';
 import {existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync} from 'node:fs';
 import {basename, join, resolve} from 'node:path';
 import {root, paths} from './tools.mjs';
+import {lockMachine} from './lock.mjs';
 
 const STYLE = join(root, 'style'), PROFILE = join(STYLE, 'profile.json');
 const read = file => JSON.parse(readFileSync(file, 'utf8'));
@@ -54,24 +55,27 @@ function draft(name, source, a) {
   };
 }
 
-function from(input, opts) {
+async function from(input, opts) {
   const url = /^https?:\/\//.test(input), name = opts.name ?? (url ? (/\/(?:p|reel|reels)\/([^/?#]+)/.exec(input)?.[1] ?? 'reference') : basename(input).replace(/\.[^.]+$/, '')).replace(/[^A-Za-z0-9_-]/g, '-');
-  const dir = join(STYLE, 'references', name); mkdirSync(dir, {recursive: true});
-  let video = url ? join(dir, 'reel.mp4') : resolve(input);
-  if (url && !existsSync(video)) {
-    const cookies = opts.cookies || settings().style?.cookiesBrowser || '';   // --cookies <browser>, or the user's standing choice in settings (style.cookiesBrowser)
-    const args = ['-q', '--no-warnings', '--no-playlist', '-f', 'mp4/best', '-o', join(dir, 'reel.%(ext)s'), ...(cookies ? ['--cookies-from-browser', cookies] : []), input];
-    const r = spawnSync('yt-dlp', args, {stdio: 'inherit'});
-    if (r.status !== 0 || !existsSync(video)) throw Error(`Could not download ${input}.${cookies ? '' : ' Instagram usually needs a login: ask the user, then add --cookies <their browser> (or set style.cookiesBrowser in settings/user.json).'} Or save the reel yourself and run: npm run style -- from <file> --name ${name}`);
-  }
-  if (!existsSync(video)) throw Error(`No such file: ${input}`);
-  const r = spawnSync(python, [join(root, 'pipeline/style.py'), video, dir], {encoding: 'utf8'});
-  if (r.status !== 0) throw Error(r.stderr || 'style.py failed');
-  const analysis = read(join(dir, 'analysis.json')), file = refFile(name);
-  if (existsSync(file)) console.log(`Kept the existing style/references/${name}/style.json (delete it to start again); the measurements are in analysis.json.`);
-  else write(file, draft(name, url ? input : basename(input), analysis));
-  console.log(`Measured ${analysis.duration}s: ${analysis.pace.cuts} cuts (${analysis.pace.cutsPerSecond}/s), text on screen in ${Math.round(analysis.text.framesWithText * 100)}% of frames.`);
-  console.log(`Now look at style/references/${name}/sheet.jpg (and frames/), fill in fonts and captions in style/references/${name}/style.json, then: npm run style -- use ${name}`);
+  const release = await lockMachine({project: name});
+  try {
+    const dir = join(STYLE, 'references', name); mkdirSync(dir, {recursive: true});
+    let video = url ? join(dir, 'reel.mp4') : resolve(input);
+    if (url && !existsSync(video)) {
+      const cookies = opts.cookies || settings().style?.cookiesBrowser || '';   // --cookies <browser>, or the user's standing choice in settings (style.cookiesBrowser)
+      const args = ['-q', '--no-warnings', '--no-playlist', '-f', 'mp4/best', '-o', join(dir, 'reel.%(ext)s'), ...(cookies ? ['--cookies-from-browser', cookies] : []), input];
+      const r = spawnSync('yt-dlp', args, {stdio: 'inherit'});
+      if (r.status !== 0 || !existsSync(video)) throw Error(`Could not download ${input}.${cookies ? '' : ' Instagram usually needs a login: ask the user, then add --cookies <their browser> (or set style.cookiesBrowser in settings/user.json).'} Or save the reel yourself and run: npm run style -- from <file> --name ${name}`);
+    }
+    if (!existsSync(video)) throw Error(`No such file: ${input}`);
+    const r = spawnSync(python, [join(root, 'pipeline/style.py'), video, dir], {encoding: 'utf8'});
+    if (r.status !== 0) throw Error(r.stderr || 'style.py failed');
+    const analysis = read(join(dir, 'analysis.json')), file = refFile(name);
+    if (existsSync(file)) console.log(`Kept the existing style/references/${name}/style.json (delete it to start again); the measurements are in analysis.json.`);
+    else write(file, draft(name, url ? input : basename(input), analysis));
+    console.log(`Measured ${analysis.duration}s: ${analysis.pace.cuts} cuts (${analysis.pace.cutsPerSecond}/s), text on screen in ${Math.round(analysis.text.framesWithText * 100)}% of frames.`);
+    console.log(`Now look at style/references/${name}/sheet.jpg (and frames/), fill in fonts and captions in style/references/${name}/style.json, then: npm run style -- use ${name}`);
+  } finally { release(); }
 }
 
 function setPath(obj, path, value) { const keys = path.split('.'); let o = obj; for (const k of keys.slice(0, -1)) o = o[k] ??= {}; o[keys.at(-1)] = value; }
@@ -79,7 +83,7 @@ function setPath(obj, path, value) { const keys = path.split('.'); let o = obj; 
 const [cmd, ...rest] = process.argv.slice(2), opts = {}, args = [];
 for (let i = 0; i < rest.length; i++) { if (rest[i].startsWith('--')) opts[rest[i].slice(2)] = rest[++i]; else args.push(rest[i]); }
 try {
-  if (cmd === 'from' && args[0]) from(args[0], opts);
+  if (cmd === 'from' && args[0]) await from(args[0], opts);
   else if (cmd === 'fonts') { for (const [family, themes] of Object.entries(fonts()).sort()) console.log(`${family.padEnd(32)} ${themes.join(', ')}`); }
   else if (cmd === 'use' && args[0]) {
     const ref = read(refFile(args[0])); if (ref.todo) throw Error(`style/references/${args[0]}/style.json still has a "todo": finish it first.`);

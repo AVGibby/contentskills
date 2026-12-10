@@ -14,6 +14,7 @@ import {root} from './check.mjs';
 import {effectsPython} from './tools.mjs';
 import {DEFAULT_THEME} from './timeline.js';
 import {transcribe} from './cut.mjs';
+import {lockRender} from './lock.mjs';
 
 try {
   const args = process.argv.slice(2), themeFlag = args.indexOf('--theme');
@@ -27,6 +28,7 @@ try {
   const clean = join(root, 'projects', project, 'edit', 'clean.mp4');
   if (!uncut && resolve(video) !== clean) throw Error(`Cut the raw take first:\n  npm run cut ${project} ${video}\nthen: npm run footage ${project} projects/${project}/edit/clean.mp4 projects/${project}/edit/words.json\n(Only for a clip that is already edited or too short to cut: add --uncut.)`);
   const dir = join(root, 'projects', project); mkdirSync(dir, {recursive: true});
+  await lockRender(project);
   const run = (command, args, what) => { if (spawnSync(command, args, {stdio: 'inherit'}).status !== 0) throw Error(what + ' failed.'); };
   // Fill a 9:16 frame: scale up to cover, crop the overflow.
   run('ffmpeg', ['-v', 'error', '-y', '-i', resolve(video), '-vf', 'scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920,fps=30', '-c:v', 'libx264', '-crf', '17', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-b:a', '160k', '-movflags', '+faststart', join(dir, 'footage.mp4')], 'Preparing the footage');

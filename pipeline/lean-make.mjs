@@ -20,6 +20,7 @@ import {buildFootageTimeline} from './timeline.js';
 import {openDraft} from './browser.mjs';
 import {effectsPython} from './tools.mjs';
 import {houseLufs} from './settings.mjs';
+import {lockRender} from './lock.mjs';
 
 const args = process.argv.slice(2), valued = ['--scale', '--from', '--to', '--frames-dir', '--out'];
 const value = name => args.includes(name) ? args[args.indexOf(name) + 1] : undefined;
@@ -64,6 +65,7 @@ try {
     console.warn('  (note: captions are not fixed-placement and out/occupancy.json does not exist, so caption placement may differ from the stock make, which maps occupancy first)');
 
   const output = value('--out') ?? join(dir, 'out', 'lean', 'cut.mp4');
+  await lockRender(project);
   if (framesDir) mkdirSync(framesDir, {recursive: true}); else mkdirSync(dirname(output), {recursive: true});
   console.log(`Lean render · ${project} · ${(count / fps).toFixed(1)}s · ${count} frames at ${W}x${H}${framesDir ? ' · frames to ' + framesDir : ''}`);
 
