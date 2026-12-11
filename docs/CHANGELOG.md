@@ -2,6 +2,10 @@
 
 All notable local changes to this fork (`AVGibby/contentskills`) on top of `upstream/main` (`9db6bf1`) are recorded here.
 
+## [2026-12-11] — Brand Studio Priority Badges & Attention-First Sorting (`feature/brand-studio-priority-badges`, `eeccfe6`) — Merged to `main`
+- Added live clickable priority badges (`needs approval`, `failed`, `open notes`, `ready to watch`, `rendering`) on `/studio` Brand Studio cards (`packages/web/src/app/(app)/studio/brands-list.tsx`), staying quiet when a brand has no items needing attention.
+- Auto-sorted the Brand Studios grid by priority (**Needs approval → Failed → Open notes → Ready to watch → Rendering**) and added a top-level `N need approval` pill in the page header.
+
 ## [2026-12-10] — Queue & Multi-Slot Hardening (`fix/queue-hardening`, `4919f5e`) — Merged to `main`
 - Added `/.pipeline-slot-*/` to `.gitignore` and synced existing/configured `.pipeline-slot-2..4` directories at local server startup with memoized `ensureSlotDir` promises.
 - Serialized multi-slot worker job reservation (`reserveNextRunnable`) and tracked active `project_id` / carousel teardown in `packages/local/src/index.ts` so concurrent worker fibers never claim the same job or overwrite each other's `AbortController`, and wired `queue.close()` + Windows `taskkill /t /f` into `SIGINT`/`SIGTERM` shutdown.

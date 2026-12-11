@@ -19,6 +19,7 @@ All 5 branches from the Dec 9 work have been merged into `main`, verified (`type
 8. `fix/queue-menu-order` (`9deb784`) & `fix/queue-menu-badge` (`a6ee2d6`) — Moved **Render queue** to the bottom of the left sidebar menu and updated its right-side count badge to always display `<#-videos> / <render-slots>` (e.g., `0 / 1`, `0 / 2`).
 9. `fix/fullscreen-video-contain` (`dbd15dd`) — Fixed Full Screen video previews stretching 9:16 videos across widescreen monitors by enforcing `object-fit: contain` on `:fullscreen` / `:-webkit-full-screen` in `globals.css` and on Library modal `<video controls>` previews.
 10. `fix/queue-hardening` (`4919f5e`, merge `2aba4f6`) — Ignored `/.pipeline-slot-*/` in `.gitignore`, serialized multi-slot job reservation + `activeProjectIds` teardown isolation + startup sync of `.pipeline-slot-*` + clean Windows `SIGINT`/`SIGTERM` shutdown in `packages/local`, guarded cancelled-job `step`/`log` writes in `worker-render`, matched legacy `workspace_slug = 'default'` brands on carousel queue items, and added Windows NTFS rename fallback in `pipeline/lock.mjs`.
+11. `feature/brand-studio-priority-badges` (`eeccfe6`) — Added live clickable priority action badges (`needs approval`, `failed`, `open notes`, `ready to watch`, `rendering` — quiet when all caught up) and attention-first auto-sorting on `/studio` Brand Studio cards (`packages/web/src/app/(app)/studio/brands-list.tsx`).
 
 ### Backup & Worktree State
 - Safety backup branches preserved on `origin`:
