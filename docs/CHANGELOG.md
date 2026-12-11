@@ -2,6 +2,9 @@
 
 All notable local changes to this fork (`AVGibby/contentskills`) on top of `upstream/main` (`9db6bf1`) are recorded here.
 
+## [2026-12-11] — Brand Studio Weekly Board Live Status (`fix/studio-live-post-status`, `bbc1882`) — Merged to `main`
+- Updated `packages/web/src/app/(app)/studio/studio.tsx` so linked Weekly Board posts without a delivered `video.mp4` or `Scheduled`/`Published` status automatically show their linked ContentSkills project's live status (`Ready to watch`, `1 note to do`, `Being made…`, `Needs your approval`, `Finished`) and add a direct `Watch & review →` button once rendered.
+
 ## [2026-12-11] — Brand Studio Priority Reconciliation (`fix/brand-studio-priority-reconcile`, `1a90285`) — Merged to `main`
 - Exposed `deliveredProjects` on `BrandSummary` (`packages/api-schema/src/modules/brand.ts`, `packages/api/src/services/studio.service.ts`) for linked ContentSkills projects whose Brand Studio post already has delivered media (`video.mp4` / slides) or a finished status (`Rendered & Ready`, `Scheduled`, `Published`).
 - Updated `packages/web/src/app/(app)/studio/brands-list.tsx` so already-delivered Brand Studio projects do not trigger stale `needs approval`, `failed`, or `ready to watch` badges (while active renders and open notes still show).
