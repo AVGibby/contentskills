@@ -22,6 +22,7 @@ All 5 branches from the Dec 9 work have been merged into `main`, verified (`type
 11. `feature/brand-studio-priority-badges` (`eeccfe6`) — Added live clickable priority action badges (`needs approval`, `failed`, `open notes`, `ready to watch`, `rendering` — quiet when all caught up) and attention-first auto-sorting on `/studio` Brand Studio cards (`packages/web/src/app/(app)/studio/brands-list.tsx`).
 12. `fix/brand-studio-priority-reconcile` (`1a90285`) — Added `deliveredProjects` to `BrandSummary` (`GET /v1/brands`) from Brand Studio post folders that already have `video.mp4` / slides or a `Rendered & Ready` / `Scheduled` / `Published` status, so already-delivered videos no longer trigger stale approval, failed, or ready-to-watch badges on `/studio`.
 13. `fix/studio-live-post-status` (`bbc1882`) — Updated the Brand Studio Weekly Board (`packages/web/src/app/(app)/studio/studio.tsx`) so linked posts without a delivered `video.mp4` or `Scheduled`/`Published` status display their live ContentSkills project state (`Ready to watch`, `1 note to do`, `Being made…`, `Needs your approval`, `Finished`) and show a direct `Watch & review →` button once rendered.
+14. `feat/project-back-links` (`faeb718`) — Added back-navigation links (`← <Brand Name> Studio · Brand Studios · My videos` in Storyboard & Details modes, and `← <Avatar> <Brand Name>` in Review mode) in `packages/web/src/app/(app)/projects/[name]/project-view.tsx`.
 
 ### Backup & Worktree State
 - Safety backup branches preserved on `origin`:

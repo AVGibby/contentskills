@@ -2,6 +2,9 @@
 
 All notable local changes to this fork (`AVGibby/contentskills`) on top of `upstream/main` (`9db6bf1`) are recorded here.
 
+## [2026-12-11] — Project Storyboard/Review Back-Navigation Links (`feat/project-back-links`, `faeb718`) — Merged to `main`
+- Added a back-navigation row above the title in Storyboard and Details views (`packages/web/src/app/(app)/projects/[name]/project-view.tsx`) linking to `← <Brand Name> Studio · Brand Studios · My videos` (or `← My videos` for unbranded videos), and updated the Review slim header to link directly back to the brand's Weekly Board.
+
 ## [2026-12-11] — Brand Studio Weekly Board Live Status (`fix/studio-live-post-status`, `bbc1882`) — Merged to `main`
 - Updated `packages/web/src/app/(app)/studio/studio.tsx` so linked Weekly Board posts without a delivered `video.mp4` or `Scheduled`/`Published` status automatically show their linked ContentSkills project's live status (`Ready to watch`, `1 note to do`, `Being made…`, `Needs your approval`, `Finished`) and add a direct `Watch & review →` button once rendered.
 
