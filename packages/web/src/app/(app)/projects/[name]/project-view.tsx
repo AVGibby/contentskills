@@ -278,10 +278,17 @@ export function ProjectView({ name }: { name: string }) {
               </ActionIcon>
             </Tooltip>
           )}
-          <Anchor component={Link} href="/" size="sm" c="dimmed" style={{ whiteSpace: 'nowrap' }}>
-            ← My videos
-          </Anchor>
-          {data.brand && <BrandAvatar brand={data.brand} size={24} link />}
+          {data.brand ? (
+            <Anchor component={Link} href={`/studio/${data.brand.slug}`} size="sm" c="dimmed" style={{ whiteSpace: 'nowrap', display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+              <span>←</span>
+              <BrandAvatar brand={data.brand} size={22} />
+              <span>{data.brand.displayName}</span>
+            </Anchor>
+          ) : (
+            <Anchor component={Link} href="/" size="sm" c="dimmed" style={{ whiteSpace: 'nowrap' }}>
+              ← My videos
+            </Anchor>
+          )}
           <Title order={1} fz={18} title={data.title ?? data.name} style={{ minWidth: 0, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
             {data.title ?? data.name}
           </Title>
@@ -291,6 +298,31 @@ export function ProjectView({ name }: { name: string }) {
         </Group>
       ) : (
         <>
+          <Group gap="xs" wrap="wrap">
+            {data.brand ? (
+              <>
+                <Anchor component={Link} href={`/studio/${data.brand.slug}`} size="sm" c="dimmed" style={{ whiteSpace: 'nowrap' }}>
+                  ← {data.brand.displayName} Studio
+                </Anchor>
+                <Text size="sm" c="dimmed" aria-hidden>
+                  ·
+                </Text>
+                <Anchor component={Link} href="/studio" size="sm" c="dimmed" style={{ whiteSpace: 'nowrap' }}>
+                  Brand Studios
+                </Anchor>
+                <Text size="sm" c="dimmed" aria-hidden>
+                  ·
+                </Text>
+                <Anchor component={Link} href="/" size="sm" c="dimmed" style={{ whiteSpace: 'nowrap' }}>
+                  My videos
+                </Anchor>
+              </>
+            ) : (
+              <Anchor component={Link} href="/" size="sm" c="dimmed" style={{ whiteSpace: 'nowrap' }}>
+                ← My videos
+              </Anchor>
+            )}
+          </Group>
           <Group justify="space-between" align="flex-start" wrap="nowrap">
             {/* The title and what the video is share a line, so the page under them starts sooner. */}
             <Group gap="sm" align="center" style={{ minWidth: 0, flex: 1, rowGap: 4 }}>
