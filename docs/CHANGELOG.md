@@ -2,6 +2,10 @@
 
 All notable local changes to this fork (`AVGibby/contentskills`) on top of `upstream/main` (`9db6bf1`) are recorded here.
 
+## [2026-12-11] — Brand Studio Priority Reconciliation (`fix/brand-studio-priority-reconcile`, `1a90285`) — Merged to `main`
+- Exposed `deliveredProjects` on `BrandSummary` (`packages/api-schema/src/modules/brand.ts`, `packages/api/src/services/studio.service.ts`) for linked ContentSkills projects whose Brand Studio post already has delivered media (`video.mp4` / slides) or a finished status (`Rendered & Ready`, `Scheduled`, `Published`).
+- Updated `packages/web/src/app/(app)/studio/brands-list.tsx` so already-delivered Brand Studio projects do not trigger stale `needs approval`, `failed`, or `ready to watch` badges (while active renders and open notes still show).
+
 ## [2026-12-11] — Brand Studio Priority Badges & Attention-First Sorting (`feature/brand-studio-priority-badges`, `eeccfe6`) — Merged to `main`
 - Added live clickable priority badges (`needs approval`, `failed`, `open notes`, `ready to watch`, `rendering`) on `/studio` Brand Studio cards (`packages/web/src/app/(app)/studio/brands-list.tsx`), staying quiet when a brand has no items needing attention.
 - Auto-sorted the Brand Studios grid by priority (**Needs approval → Failed → Open notes → Ready to watch → Rendering**) and added a top-level `N need approval` pill in the page header.
