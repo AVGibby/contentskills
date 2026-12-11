@@ -1,16 +1,17 @@
 'use client';
 
-import type { BrandSummary } from '@contentskills/api-schema';
+import type { BrandSummary, ProjectSummary } from '@contentskills/api-schema';
 import { ActionIcon, Button, Card, Code, Group, Menu, Modal, SimpleGrid, Skeleton, Stack, Text, Textarea, TextInput, Title } from '@mantine/core';
 import { useDisclosure } from '@mantine/hooks';
 import { notifications } from '@mantine/notifications';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { LoadError } from '@/components/query-state';
 import { api, unwrap } from '@/lib/api';
 import { brandKeys, brandsQuery } from '@/lib/queries/brand';
+import { projectsQuery } from '@/lib/queries/projects';
 
 const ACCENT_PRESETS = ['#F29356', '#38BDF8', '#A855F7', '#10B981', '#F43F5E', '#EAB308'];
 
@@ -27,13 +28,70 @@ const deleteConfirmationPhrase = (brand: BrandSummary) => {
   return `delete@${handleName}`;
 };
 
+interface BrandAttention {
+  needsApproval: ProjectSummary[];
+  failed: ProjectSummary[];
+  openNotes: ProjectSummary[];
+  readyToWatch: ProjectSummary[];
+  rendering: ProjectSummary[];
+  hasAttention: boolean;
+}
+
+const EMPTY_ATTENTION: BrandAttention = {
+  needsApproval: [],
+  failed: [],
+  openNotes: [],
+  readyToWatch: [],
+  rendering: [],
+  hasAttention: false,
+};
+
+/** Groups active (non-archived) projects by brand slug into actionable priority buckets matching videoState(). */
+function summarizeBrandAttention(projects: ProjectSummary[] | undefined): Map<string, BrandAttention> {
+  const map = new Map<string, BrandAttention>();
+  if (!projects) return map;
+  for (const project of projects) {
+    if (project.archivedAt || !project.brand?.slug) continue;
+    const slug = project.brand.slug;
+    let entry = map.get(slug);
+    if (!entry) {
+      entry = { needsApproval: [], failed: [], openNotes: [], readyToWatch: [], rendering: [], hasAttention: false };
+      map.set(slug, entry);
+    }
+    const { working, failed, openNotes } = project.activity;
+    if (working) {
+      entry.rendering.push(project);
+      entry.hasAttention = true;
+    } else if (failed) {
+      entry.failed.push(project);
+      entry.hasAttention = true;
+    } else if (openNotes > 0 && !project.finishedAt) {
+      entry.openNotes.push(project);
+      entry.hasAttention = true;
+    } else if (project.finishedAt) {
+      // Finished videos need no further action.
+    } else if (project.madeAt) {
+      entry.readyToWatch.push(project);
+      entry.hasAttention = true;
+    } else if (project.approval.state !== 'approved' && project.title) {
+      entry.needsApproval.push(project);
+      entry.hasAttention = true;
+    }
+  }
+  return map;
+}
+
+const titlesTip = (items: ProjectSummary[]) => items.slice(0, 4).map((p) => p.title ?? p.name).join(' · ');
+
 function BrandCard({
   brand,
+  attention,
   onSetPrimary,
   settingPrimary,
   onDelete,
 }: {
   brand: BrandSummary;
+  attention: BrandAttention;
   onSetPrimary: (slug: string) => void;
   settingPrimary: boolean;
   onDelete: (slug: string) => void;
@@ -107,6 +165,66 @@ function BrandCard({
         )}
       </Group>
 
+      {attention.hasAttention && (
+        <Group gap={6} wrap="wrap">
+          {attention.needsApproval.length > 0 && (
+            <Link
+              href={`/projects/${attention.needsApproval[0]!.name}?tab=storyboard`}
+              className="cs-pill"
+              data-tone="todo"
+              title={`Open next video needing approval: ${titlesTip(attention.needsApproval)}`}
+              style={{ textDecoration: 'none' }}
+            >
+              {attention.needsApproval.length} {attention.needsApproval.length === 1 ? 'needs approval' : 'need approval'}
+            </Link>
+          )}
+          {attention.failed.length > 0 && (
+            <Link
+              href={`/projects/${attention.failed[0]!.name}?tab=details`}
+              className="cs-pill"
+              data-tone="fail"
+              title={`Open failed render: ${titlesTip(attention.failed)}`}
+              style={{ textDecoration: 'none' }}
+            >
+              {attention.failed.length} failed
+            </Link>
+          )}
+          {attention.openNotes.length > 0 && (
+            <Link
+              href={`/projects/${attention.openNotes[0]!.name}?tab=review`}
+              className="cs-pill"
+              data-tone="todo"
+              title={`Open video with notes: ${titlesTip(attention.openNotes)}`}
+              style={{ textDecoration: 'none' }}
+            >
+              {attention.openNotes.length} {attention.openNotes.length === 1 ? 'has open notes' : 'have open notes'}
+            </Link>
+          )}
+          {attention.readyToWatch.length > 0 && (
+            <Link
+              href={`/projects/${attention.readyToWatch[0]!.name}?tab=review`}
+              className="cs-pill"
+              data-tone="ok"
+              title={`Watch rendered video: ${titlesTip(attention.readyToWatch)}`}
+              style={{ textDecoration: 'none' }}
+            >
+              {attention.readyToWatch.length} ready to watch
+            </Link>
+          )}
+          {attention.rendering.length > 0 && (
+            <Link
+              href="/queue"
+              className="cs-pill"
+              data-tone="run"
+              title={`View in render queue: ${titlesTip(attention.rendering)}`}
+              style={{ textDecoration: 'none' }}
+            >
+              {attention.rendering.length} rendering
+            </Link>
+          )}
+        </Group>
+      )}
+
       <Text size="sm" c="dimmed" lineClamp={2} style={{ minHeight: 40 }}>
         {brand.description || 'Separate weekly schedule, carousel styles, and video styles.'}
       </Text>
@@ -142,6 +260,7 @@ export function BrandsList() {
   const router = useRouter();
   const queryClient = useQueryClient();
   const list = useQuery(brandsQuery);
+  const projects = useQuery({ ...projectsQuery, refetchInterval: 8000 });
   const [opened, { open, close }] = useDisclosure(false);
 
   const [displayName, setDisplayName] = useState('');
@@ -210,7 +329,26 @@ export function BrandsList() {
     onError: (error) => notifications.show({ color: 'red', message: error.message }),
   });
 
-  const brands = list.data?.brands ?? [];
+  const attentionByBrand = useMemo(() => summarizeBrandAttention(projects.data), [projects.data]);
+  const brands = useMemo(() => {
+    const raw = list.data?.brands ?? [];
+    return raw
+      .map((brand, index) => ({ brand, index, att: attentionByBrand.get(brand.slug) ?? EMPTY_ATTENTION }))
+      .sort((a, b) => {
+        const diff =
+          b.att.needsApproval.length - a.att.needsApproval.length ||
+          b.att.failed.length - a.att.failed.length ||
+          b.att.openNotes.length - a.att.openNotes.length ||
+          b.att.readyToWatch.length - a.att.readyToWatch.length ||
+          b.att.rendering.length - a.att.rendering.length;
+        return diff !== 0 ? diff : a.index - b.index;
+      })
+      .map((entry) => entry.brand);
+  }, [list.data?.brands, attentionByBrand]);
+  const totalNeedsApproval = useMemo(
+    () => [...attentionByBrand.values()].reduce((sum, entry) => sum + entry.needsApproval.length, 0),
+    [attentionByBrand],
+  );
   const expectedDeleteText = deleteTarget ? deleteConfirmationPhrase(deleteTarget) : '';
   const deleteMatches = Boolean(deleteTarget) && deleteConfirmText.trim() === expectedDeleteText;
 
@@ -221,13 +359,25 @@ export function BrandsList() {
           <Group gap="xs" align="center">
             <Title order={1}>Brand Studios</Title>
             {list.data && <span className="cs-count">{brands.length}</span>}
+            {totalNeedsApproval > 0 && (
+              <span className="cs-pill" data-tone="todo">
+                {totalNeedsApproval} {totalNeedsApproval === 1 ? 'needs approval' : 'need approval'}
+              </span>
+            )}
           </Group>
           <Text c="dimmed" mt={4}>
             Keep each brand’s weekly schedule, carousel styles, and video styles in its own studio.
           </Text>
         </div>
         <Group gap="xs">
-          <Button variant="default" loading={list.isRefetching} onClick={() => void list.refetch()}>
+          <Button
+            variant="default"
+            loading={list.isRefetching || projects.isRefetching}
+            onClick={() => {
+              void list.refetch();
+              void projects.refetch();
+            }}
+          >
             Refresh
           </Button>
           <Button onClick={open}>New brand</Button>
@@ -257,6 +407,7 @@ export function BrandsList() {
             <BrandCard
               key={brand.slug}
               brand={brand}
+              attention={attentionByBrand.get(brand.slug) ?? EMPTY_ATTENTION}
               onSetPrimary={(brandSlug) => setPrimary.mutate(brandSlug)}
               settingPrimary={setPrimary.isPending && setPrimary.variables === brand.slug}
               onDelete={() => {
