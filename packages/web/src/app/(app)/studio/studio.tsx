@@ -1,18 +1,20 @@
 'use client';
 
-import type { StudioData } from '@contentskills/api-schema';
+import type { ProjectSummary, StudioData } from '@contentskills/api-schema';
 import { ActionIcon, Anchor, Button, Card, Code, CopyButton, Group, Menu, Select, SimpleGrid, Skeleton, Spoiler, Stack, Tabs, Text, Title } from '@mantine/core';
 import { notifications } from '@mantine/notifications';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { LoadError } from '@/components/query-state';
 import { Swatches } from '@/components/swatches';
 import { safeName, UploadButton } from '@/components/upload-button';
 import { api, unwrap } from '@/lib/api';
 import { handToAgent } from '@/lib/hand-to-agent';
 import { brandKeys, brandsQuery, studioQuery } from '@/lib/queries/brand';
+import { projectsQuery } from '@/lib/queries/projects';
+import { videoState, type VideoState } from '@/lib/video-state';
 
 type Tab = 'week' | 'carousels' | 'videos';
 type Week = StudioData['weeks'][number];
@@ -125,7 +127,29 @@ function Fact({ label, value }: { label: string; value: string }) {
 
 const statusTone = (status: string) => (/sched|posted|live|published/i.test(status) ? 'ok' : /ready/i.test(status) ? 'wait' : 'plain');
 
+const VIDEO_STATE_TONE: Record<VideoState, string> = {
+  working: 'run',
+  failed: 'fail',
+  ask: 'todo',
+  done: 'ok',
+  idle: 'plain',
+};
+
+function resolvePostStatus(entry: Post, projectByName: Map<string, ProjectSummary>): { label: string; tone: string } {
+  if (entry.slides.length > 0) return { label: `${entry.slides.length} slides ✓`, tone: 'ok' };
+  if (entry.video) return { label: 'Video ✓', tone: 'ok' };
+  if (/scheduled|published|posted|live/i.test(entry.status)) return { label: entry.status, tone: statusTone(entry.status) };
+  const linked = entry.project ? projectByName.get(entry.project) : undefined;
+  if (linked) {
+    const live = videoState(linked);
+    return { label: live.label, tone: VIDEO_STATE_TONE[live.state] };
+  }
+  return { label: entry.status, tone: statusTone(entry.status) };
+}
+
 function WeekBoard({ data, onTab }: { data: StudioData; onTab: (tab: Tab) => void }) {
+  const projects = useQuery({ ...projectsQuery, refetchInterval: 8000 });
+  const projectByName = useMemo(() => new Map((projects.data ?? []).map((p) => [p.name, p])), [projects.data]);
   // The newest week first: it is the one being worked on.
   const weeks = [...data.weeks].reverse();
   const [weekId, setWeekId] = useState<string | null>(null);
@@ -165,7 +189,9 @@ function WeekBoard({ data, onTab }: { data: StudioData; onTab: (tab: Tab) => voi
       ) : (
         <div className="cs-board">
           <Stack gap={6}>
-            {week.posts.map((entry) => (
+            {week.posts.map((entry) => {
+              const liveStatus = resolvePostStatus(entry, projectByName);
+              return (
               <div
                 key={entry.folder}
                 role="button"
@@ -182,8 +208,8 @@ function WeekBoard({ data, onTab }: { data: StudioData; onTab: (tab: Tab) => voi
               >
                 <Group justify="space-between" wrap="nowrap" gap="xs">
                   <b>{entry.time ? `${entry.dateLabel} · ${entry.time}` : entry.dateLabel}</b>
-                  <span className="cs-pill" data-tone={entry.slides.length ? 'ok' : statusTone(entry.status)}>
-                    {entry.slides.length ? `${entry.slides.length} slides ✓` : entry.video ? 'Video ✓' : entry.status}
+                  <span className="cs-pill" data-tone={liveStatus.tone}>
+                    {liveStatus.label}
                   </span>
                 </Group>
                 <small>{[entry.platform, entry.format].filter(Boolean).join(' · ')}</small>
@@ -221,7 +247,8 @@ function WeekBoard({ data, onTab }: { data: StudioData; onTab: (tab: Tab) => voi
                   )}
                 </Group>
               </div>
-            ))}
+              );
+            })}
           </Stack>
 
           {post && (
@@ -274,11 +301,32 @@ function WeekBoard({ data, onTab }: { data: StudioData; onTab: (tab: Tab) => voi
                       <img src={post.projectThumb} alt={post.title} style={{ maxHeight: 360, width: 'auto', borderRadius: 12, border: '1px solid var(--cs-line)' }} />
                     )}
                     <Text size="sm" c="dimmed" ta="center">
-                      This video is in development in project <Code>{post.project}</Code>. Open its storyboard to preview, review, and approve it.
+                      {projectByName.get(post.project)?.madeAt ? (
+                        <>
+                          This video is rendered in project <Code>{post.project}</Code>. Open review to watch, add notes, or finish it.
+                        </>
+                      ) : (
+                        <>
+                          This video is in development in project <Code>{post.project}</Code>. Open its storyboard to preview, review, and approve it.
+                        </>
+                      )}
                     </Text>
-                    <Button component={Link} href={`/projects/${post.project}?tab=storyboard`} size="sm">
-                      Open storyboard →
-                    </Button>
+                    <Group gap="xs" justify="center">
+                      {projectByName.get(post.project)?.madeAt ? (
+                        <>
+                          <Button component={Link} href={`/projects/${post.project}?tab=review`} size="sm">
+                            Watch & review →
+                          </Button>
+                          <Button component={Link} href={`/projects/${post.project}?tab=storyboard`} size="sm" variant="default">
+                            Open storyboard →
+                          </Button>
+                        </>
+                      ) : (
+                        <Button component={Link} href={`/projects/${post.project}?tab=storyboard`} size="sm">
+                          Open storyboard →
+                        </Button>
+                      )}
+                    </Group>
                   </Stack>
                 ) : (
                   <Stack gap="sm" align="center" py="xl">
@@ -306,7 +354,7 @@ function WeekBoard({ data, onTab }: { data: StudioData; onTab: (tab: Tab) => voi
                 <Fact label="Goal" value={post.goal} />
                 <Fact label="Comment keyword" value={post.keyword} />
                 <Fact label="Pillar" value={post.pillar} />
-                <Fact label="Status" value={post.status} />
+                <Fact label="Status" value={resolvePostStatus(post, projectByName).label} />
                 {post.project && (
                   <div>
                     <Text size="xs" c="dimmed">
