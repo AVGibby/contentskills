@@ -202,12 +202,31 @@ describe('the Brand Studio', () => {
     const defaultStudio = await h.api.brand.studioData({ query: {} });
     expect(defaultStudio.ok && defaultStudio.data.weeks.flatMap((w) => w.posts).map((p) => p.title)).not.toContain('AI Launch');
 
-    // Listing brands returns both with accurate post counts.
+    // Listing brands returns both with accurate post counts and deliveredProjects reconciliation.
     const listed = await h.api.brand.listBrands();
-    expect(listed.ok && listed.data.brands.map((b) => [b.slug, b.postCount])).toEqual([
-      ['adamakes', 2],
-      ['acme-studio', 1],
+    expect(listed.ok && listed.data.brands.map((b) => [b.slug, b.postCount, b.deliveredProjects])).toEqual([
+      ['adamakes', 2, []],
+      ['acme-studio', 1, []],
     ]);
+
+    // Once a post has a delivered video.mp4 or a Rendered/Scheduled status, its linked project appears in deliveredProjects.
+    const clipUpload = await h.api.brand.createUpload({ body: { brand: 'acme-studio', path: 'weeks/2026-12-07/01-mon-yt-short/video.mp4' } });
+    if (!clipUpload.ok) throw new Error(clipUpload.error.message);
+    h.storage.put(clipUpload.data.upload.url.replace('memory://upload/', ''), 'mp4 bytes');
+    expect((await h.api.brand.completeUpload({ params: { id: clipUpload.data.file.id } })).ok).toBe(true);
+    await h.api.brand.writeText({
+      body: {
+        brand: 'acme-studio',
+        path: 'weeks/2026-12-07/02-tue-yt-short/post.md',
+        text: '# Scheduled Clip\n**Project:** ai-scheduled-demo\n**Status:** Rendered & Ready\n',
+      },
+    });
+    const afterDelivery = await h.api.brand.listBrands();
+    expect(afterDelivery.ok && afterDelivery.data.brands.find((b) => b.slug === 'acme-studio')?.deliveredProjects).toEqual([
+      'ai-launch-demo',
+      'ai-scheduled-demo',
+    ]);
+    await h.api.brand.removeFiles({ query: { brand: 'acme-studio', prefix: 'weeks/2026-12-07/02-tue-yt-short' } });
 
     // A second user cannot read, update, promote, or delete User A's Acme Studio brand.
     h.as(await sign(USER_B));

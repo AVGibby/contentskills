@@ -27,6 +27,8 @@ export const BrandSummary = Type.Object({
   weekCount: Type.Integer(),
   postCount: Type.Integer(),
   latestWeekLabel: Nullable(Type.String()),
+  /** Linked ContentSkills project slugs whose Brand Studio post already has delivered media or a finished status. */
+  deliveredProjects: Type.Array(Type.String()),
   createdAt: Type.String(),
   updatedAt: Type.String(),
 });

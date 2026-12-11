@@ -221,6 +221,35 @@ export function makeStudioService(deps: { db: Db; storage: ObjectStorage; catalo
     const latestWeek = weekIds.at(-1);
     const latestStart = latestWeek ? isoDay(latestWeek) : null;
     const avatarEntry = files.find((f) => f.path.startsWith('style/assets/') && !f.path.slice('style/assets/'.length).includes('/') && IMAGE.test(f.path));
+
+    // Reconcile which linked ContentSkills projects already have a delivered video/slides or a finished status in this Brand Studio.
+    const postMeta = new Map<string, { hasMedia: boolean; postMdKey: string | null }>();
+    for (const f of files) {
+      if (!f.path.startsWith('weeks/')) continue;
+      const parts = f.path.split('/');
+      if (parts.length !== 4 || !/^\d{2}-/.test(parts[2] ?? '')) continue;
+      const folderKey = `${parts[1]}/${parts[2]}`;
+      const fileName = parts[3]!;
+      const entry = postMeta.get(folderKey) ?? { hasMedia: false, postMdKey: null };
+      if (fileName.toLowerCase() === 'post.md') entry.postMdKey = f.storage_key;
+      else if (VIDEO.test(fileName) || /^slide-\d+\.(png|jpg|jpeg|webp)$/i.test(fileName)) entry.hasMedia = true;
+      postMeta.set(folderKey, entry);
+    }
+    const deliveredProjects = new Set<string>();
+    await Promise.all(
+      [...postMeta.values()].map(async ({ hasMedia, postMdKey }) => {
+        if (!postMdKey) return;
+        const md = await storage.readText(postMdKey);
+        if (!md) return;
+        const projectSlug = extractProject(md);
+        if (!projectSlug) return;
+        const status = field(md, 'Status');
+        if (hasMedia || /rendered|scheduled|published|posted|done|complete|live/i.test(status)) {
+          deliveredProjects.add(projectSlug);
+        }
+      }),
+    );
+
     return {
       slug: row.slug,
       displayName,
@@ -232,6 +261,7 @@ export function makeStudioService(deps: { db: Db; storage: ObjectStorage; catalo
       weekCount: weekIds.length,
       postCount: postFolders.size,
       latestWeekLabel: latestStart ? weekLabel(latestStart) : latestWeek ?? null,
+      deliveredProjects: [...deliveredProjects].sort(),
       createdAt: row.created_at.toISOString(),
       updatedAt: row.updated_at.toISOString(),
     };

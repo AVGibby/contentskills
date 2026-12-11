@@ -46,13 +46,14 @@ const EMPTY_ATTENTION: BrandAttention = {
   hasAttention: false,
 };
 
-/** Groups active (non-archived) projects by brand slug into actionable priority buckets matching videoState(). */
-function summarizeBrandAttention(projects: ProjectSummary[] | undefined): Map<string, BrandAttention> {
+/** Groups active (non-archived) projects by brand slug into actionable priority buckets matching videoState(), excluding projects already delivered in Brand Studio. */
+function summarizeBrandAttention(projects: ProjectSummary[] | undefined, deliveredByBrand: Map<string, Set<string>>): Map<string, BrandAttention> {
   const map = new Map<string, BrandAttention>();
   if (!projects) return map;
   for (const project of projects) {
     if (project.archivedAt || !project.brand?.slug) continue;
     const slug = project.brand.slug;
+    const delivered = deliveredByBrand.get(slug)?.has(project.name) ?? false;
     let entry = map.get(slug);
     if (!entry) {
       entry = { needsApproval: [], failed: [], openNotes: [], readyToWatch: [], rendering: [], hasAttention: false };
@@ -62,14 +63,14 @@ function summarizeBrandAttention(projects: ProjectSummary[] | undefined): Map<st
     if (working) {
       entry.rendering.push(project);
       entry.hasAttention = true;
-    } else if (failed) {
-      entry.failed.push(project);
-      entry.hasAttention = true;
     } else if (openNotes > 0 && !project.finishedAt) {
       entry.openNotes.push(project);
       entry.hasAttention = true;
-    } else if (project.finishedAt) {
-      // Finished videos need no further action.
+    } else if (delivered || project.finishedAt) {
+      // Already delivered in Brand Studio (Video ✓ / slides / Scheduled / Rendered & Ready) or marked Finished.
+    } else if (failed) {
+      entry.failed.push(project);
+      entry.hasAttention = true;
     } else if (project.madeAt) {
       entry.readyToWatch.push(project);
       entry.hasAttention = true;
@@ -329,7 +330,14 @@ export function BrandsList() {
     onError: (error) => notifications.show({ color: 'red', message: error.message }),
   });
 
-  const attentionByBrand = useMemo(() => summarizeBrandAttention(projects.data), [projects.data]);
+  const deliveredByBrand = useMemo(() => {
+    const map = new Map<string, Set<string>>();
+    for (const brand of list.data?.brands ?? []) {
+      map.set(brand.slug, new Set(brand.deliveredProjects));
+    }
+    return map;
+  }, [list.data?.brands]);
+  const attentionByBrand = useMemo(() => summarizeBrandAttention(projects.data, deliveredByBrand), [projects.data, deliveredByBrand]);
   const brands = useMemo(() => {
     const raw = list.data?.brands ?? [];
     return raw
