@@ -23,6 +23,7 @@ All 5 branches from the Dec 9 work have been merged into `main`, verified (`type
 12. `fix/brand-studio-priority-reconcile` (`1a90285`) — Added `deliveredProjects` to `BrandSummary` (`GET /v1/brands`) from Brand Studio post folders that already have `video.mp4` / slides or a `Rendered & Ready` / `Scheduled` / `Published` status, so already-delivered videos no longer trigger stale approval, failed, or ready-to-watch badges on `/studio`.
 13. `fix/studio-live-post-status` (`bbc1882`) — Updated the Brand Studio Weekly Board (`packages/web/src/app/(app)/studio/studio.tsx`) so linked posts without a delivered `video.mp4` or `Scheduled`/`Published` status display their live ContentSkills project state (`Ready to watch`, `1 note to do`, `Being made…`, `Needs your approval`, `Finished`) and show a direct `Watch & review →` button once rendered.
 14. `feat/project-back-links` (`faeb718`) — Added back-navigation links (`← <Brand Name> Studio · Brand Studios · My videos` in Storyboard & Details modes, and `← <Avatar> <Brand Name>` in Review mode) in `packages/web/src/app/(app)/projects/[name]/project-view.tsx`.
+15. `feat/studio-scrollable-post-list` (`7dc03d6`) — Made the existing left post-card column on Brand Studio's Weekly Board a dedicated scrollable pane (`.cs-board-list`) with the preview pinned beside it (`.cs-board-preview`) in `packages/web/src/app/globals.css` and `studio.tsx`.
 
 ### Backup & Worktree State
 - Safety backup branches preserved on `origin`:

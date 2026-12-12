@@ -2,6 +2,9 @@
 
 All notable local changes to this fork (`AVGibby/contentskills`) on top of `upstream/main` (`9db6bf1`) are recorded here.
 
+## [2026-12-12] — Scrollable Brand Studio Weekly Board Cards (`feat/studio-scrollable-post-list`, `7dc03d6`) — Merged to `main`
+- Made the existing left post-card column on Brand Studio's Weekly Board (`.cs-board-list`) a scrollable viewport-height pane (`max-height: calc(100dvh - 180px); overflow-y: auto`) with a sticky center preview (`.cs-board-preview`) in `packages/web/src/app/globals.css` and `packages/web/src/app/(app)/studio/studio.tsx`, keeping the 3-column layout unchanged.
+
 ## [2026-12-11] — Project Storyboard/Review Back-Navigation Links (`feat/project-back-links`, `faeb718`) — Merged to `main`
 - Added a back-navigation row above the title in Storyboard and Details views (`packages/web/src/app/(app)/projects/[name]/project-view.tsx`) linking to `← <Brand Name> Studio · Brand Studios · My videos` (or `← My videos` for unbranded videos), and updated the Review slim header to link directly back to the brand's Weekly Board.
 
