@@ -188,7 +188,7 @@ function WeekBoard({ data, onTab }: { data: StudioData; onTab: (tab: Tab) => voi
         </Text>
       ) : (
         <div className="cs-board">
-          <Stack gap={6}>
+          <Stack gap={6} className="cs-board-list">
             {week.posts.map((entry) => {
               const liveStatus = resolvePostStatus(entry, projectByName);
               return (
@@ -252,7 +252,7 @@ function WeekBoard({ data, onTab }: { data: StudioData; onTab: (tab: Tab) => voi
           </Stack>
 
           {post && (
-            <Card>
+            <Card className="cs-board-preview">
               <Stack gap="sm" align="center">
                 <Text fw={650} ta="center" style={{ overflowWrap: 'anywhere' }}>
                   {post.title}

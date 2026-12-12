@@ -984,6 +984,21 @@ video:-webkit-full-screen,
   gap: 24px;
   align-items: start;
 }
+@media (min-width: 75.01em) {
+  .cs-board-list {
+    position: sticky;
+    top: 16px;
+    max-height: calc(100dvh - 180px);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding: 2px 6px 8px 2px;
+    margin: -2px -6px -8px -2px;
+  }
+  .cs-board-preview {
+    position: sticky;
+    top: 16px;
+  }
+}
 @media (max-width: 75em) {
   .cs-board {
     grid-template-columns: 1fr;
