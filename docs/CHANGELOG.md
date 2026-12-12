@@ -2,6 +2,9 @@
 
 All notable local changes to this fork (`AVGibby/contentskills`) on top of `upstream/main` (`9db6bf1`) are recorded here.
 
+## [2026-12-12] — Live Active-Edit Spinners on Cards (`feat/active-edit-card-spinner`, `f7127d6`) — Merged to `main`
+- Added `.cs-card-spin` live active-job spinners in `packages/web/src/app/globals.css`, **My videos** card bottom-right corners (`projects.tsx`), left sidebar `MY VIDEOS` row top-right corners (`shell.tsx`), and **Brand Studios** card top-right corners beside `⋯` (`brands-list.tsx`), plus inline spinners in `rendering` / `working` pills (`studio.tsx`, `brands-list.tsx`).
+
 ## [2026-12-12] — Scrollable Brand Studio Weekly Board Cards (`feat/studio-scrollable-post-list`, `7dc03d6`) — Merged to `main`
 - Made the existing left post-card column on Brand Studio's Weekly Board (`.cs-board-list`) a scrollable viewport-height pane (`max-height: calc(100dvh - 180px); overflow-y: auto`) with a sticky center preview (`.cs-board-preview`) in `packages/web/src/app/globals.css` and `packages/web/src/app/(app)/studio/studio.tsx`, keeping the 3-column layout unchanged.
 

@@ -24,6 +24,7 @@ All 5 branches from the Dec 9 work have been merged into `main`, verified (`type
 13. `fix/studio-live-post-status` (`bbc1882`) — Updated the Brand Studio Weekly Board (`packages/web/src/app/(app)/studio/studio.tsx`) so linked posts without a delivered `video.mp4` or `Scheduled`/`Published` status display their live ContentSkills project state (`Ready to watch`, `1 note to do`, `Being made…`, `Needs your approval`, `Finished`) and show a direct `Watch & review →` button once rendered.
 14. `feat/project-back-links` (`faeb718`) — Added back-navigation links (`← <Brand Name> Studio · Brand Studios · My videos` in Storyboard & Details modes, and `← <Avatar> <Brand Name>` in Review mode) in `packages/web/src/app/(app)/projects/[name]/project-view.tsx`.
 15. `feat/studio-scrollable-post-list` (`7dc03d6`) — Made the existing left post-card column on Brand Studio's Weekly Board a dedicated scrollable pane (`.cs-board-list`) with the preview pinned beside it (`.cs-board-preview`) in `packages/web/src/app/globals.css` and `studio.tsx`.
+16. `feat/active-edit-card-spinner` (`f7127d6`) — Added live `.cs-card-spin` active-job spinners on **My videos** card bottom-right corners (`projects.tsx`), left sidebar `MY VIDEOS` row top-right corners (`shell.tsx`), and **Brand Studios** card top-right corners beside `⋯` (`brands-list.tsx`), plus inline spinners in `rendering` / `working` pills (`studio.tsx`, `brands-list.tsx`).
 
 ### Backup & Worktree State
 - Safety backup branches preserved on `origin`:
