@@ -147,23 +147,35 @@ function BrandCard({
           </div>
         </Group>
 
-        {!brand.isDefault && (
-          <Menu position="bottom-end" withinPortal>
-            <Menu.Target>
-              <ActionIcon variant="subtle" color="gray" aria-label={`Options for ${brand.displayName}`}>
-                ⋯
-              </ActionIcon>
-            </Menu.Target>
-            <Menu.Dropdown>
-              <Menu.Item disabled={settingPrimary} onClick={() => onSetPrimary(brand.slug)}>
-                Set as primary
-              </Menu.Item>
-              <Menu.Item color="red" onClick={() => onDelete(brand.slug)}>
-                Delete brand
-              </Menu.Item>
-            </Menu.Dropdown>
-          </Menu>
-        )}
+        <Group gap={6} align="center" wrap="nowrap" style={{ flex: 'none' }}>
+          {attention.rendering.length > 0 && (
+            <Link
+              href="/queue"
+              aria-label={`${attention.rendering.length} video${attention.rendering.length === 1 ? '' : 's'} actively being worked on`}
+              title={`Actively working on: ${titlesTip(attention.rendering)}`}
+              style={{ display: 'inline-flex', alignItems: 'center', padding: 4 }}
+            >
+              <span className="cs-card-spin" role="status" />
+            </Link>
+          )}
+          {!brand.isDefault && (
+            <Menu position="bottom-end" withinPortal>
+              <Menu.Target>
+                <ActionIcon variant="subtle" color="gray" aria-label={`Options for ${brand.displayName}`}>
+                  ⋯
+                </ActionIcon>
+              </Menu.Target>
+              <Menu.Dropdown>
+                <Menu.Item disabled={settingPrimary} onClick={() => onSetPrimary(brand.slug)}>
+                  Set as primary
+                </Menu.Item>
+                <Menu.Item color="red" onClick={() => onDelete(brand.slug)}>
+                  Delete brand
+                </Menu.Item>
+              </Menu.Dropdown>
+            </Menu>
+          )}
+        </Group>
       </Group>
 
       {attention.hasAttention && (
@@ -220,6 +232,7 @@ function BrandCard({
               title={`View in render queue: ${titlesTip(attention.rendering)}`}
               style={{ textDecoration: 'none' }}
             >
+              <i className="cs-spin" aria-hidden />
               {attention.rendering.length} rendering
             </Link>
           )}

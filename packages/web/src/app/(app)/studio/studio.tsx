@@ -209,6 +209,7 @@ function WeekBoard({ data, onTab }: { data: StudioData; onTab: (tab: Tab) => voi
                 <Group justify="space-between" wrap="nowrap" gap="xs">
                   <b>{entry.time ? `${entry.dateLabel} · ${entry.time}` : entry.dateLabel}</b>
                   <span className="cs-pill" data-tone={liveStatus.tone}>
+                    {liveStatus.tone === 'run' && <i className="cs-spin" aria-hidden />}
                     {liveStatus.label}
                   </span>
                 </Group>

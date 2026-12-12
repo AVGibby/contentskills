@@ -89,8 +89,10 @@ export function Projects() {
           </Text>
         )}
         <SimpleGrid cols={{ base: 1, xs: 2, sm: 3, lg: 4, xl: 5 }}>
-          {shown.map((project) => (
-            <Card key={project.name} component={Link} href={`/projects/${project.name}`} p={0} style={{ overflow: 'hidden' }}>
+          {shown.map((project) => {
+            const status = videoState(project);
+            return (
+            <Card key={project.name} component={Link} href={`/projects/${project.name}`} p={0} style={{ overflow: 'hidden', display: 'flex', flexDirection: 'column' }}>
               <div className="cs-preview">
                 {project.preview?.kind === 'video' ? (
                   // Plays, silently, while the pointer is on the card.
@@ -110,7 +112,7 @@ export function Projects() {
                   <span>{project.title ? 'Not drawn yet' : 'Just started'}</span>
                 )}
               </div>
-              <Stack gap="xs" p="md">
+              <Stack gap="xs" p="md" style={{ flex: 1 }}>
                 <Text fw={650} lineClamp={2}>
                   {project.title ?? project.name}
                 </Text>
@@ -120,20 +122,31 @@ export function Projects() {
                   </Text>
                 )}
                 <Group gap="xs">
-                  <span className="cs-pill" data-tone={TONE[videoState(project).state]}>
-                    {videoState(project).label}
+                  <span className="cs-pill" data-tone={TONE[status.state]}>
+                    {status.label}
                   </span>
                   <Text size="xs" c="dimmed">
                     {project.kind === 'footage' ? 'Talking head' : 'Faceless'}
                     {project.theme ? ` · ${project.theme}` : ''}
                   </Text>
                 </Group>
-                <Text size="xs" c="dimmed">
-                  <span title={when(project.updatedAt)}>Changed {ago(project.updatedAt) === 'now' ? 'just now' : `${ago(project.updatedAt)} ago`}</span>
-                </Text>
+                <Group justify="space-between" align="center" gap="xs" mt="auto" wrap="nowrap">
+                  <Text size="xs" c="dimmed" truncate>
+                    <span title={when(project.updatedAt)}>Changed {ago(project.updatedAt) === 'now' ? 'just now' : `${ago(project.updatedAt)} ago`}</span>
+                  </Text>
+                  {project.activity.working && (
+                    <span
+                      className="cs-card-spin"
+                      role="status"
+                      aria-label={project.madeAt ? 'Agent is actively editing this video' : 'This video is actively being worked on'}
+                      title={project.madeAt ? 'Your agent is actively editing this video' : 'This video is actively being worked on'}
+                    />
+                  )}
+                </Group>
               </Stack>
             </Card>
-          ))}
+            );
+          })}
         </SimpleGrid>
         </>
       )}

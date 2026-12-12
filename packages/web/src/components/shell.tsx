@@ -153,7 +153,18 @@ export function Shell({ children }: { children: ReactNode }) {
                             </span>
                           )}
                           <div className="cs-vid-body">
-                            <b>{project.title ?? project.name}</b>
+                            <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 6 }}>
+                              <b style={{ flex: 1, minWidth: 0 }}>{project.title ?? project.name}</b>
+                              {project.activity.working && (
+                                <span
+                                  className="cs-card-spin"
+                                  role="status"
+                                  aria-label="Actively being worked on"
+                                  title={project.madeAt ? 'Your agent is actively editing this video' : 'This video is actively being worked on'}
+                                  style={{ width: 12, height: 12, marginTop: 2 }}
+                                />
+                              )}
+                            </div>
                             {/* Two videos with the same title are told apart by the name the agent knows them by. */}
                             {project.title && titles.get(project.title)! > 1 && <em>{project.name}</em>}
                             <small>
