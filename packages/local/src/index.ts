@@ -351,8 +351,9 @@ const localControl = {
   },
 };
 
-// A job that was running when this was last stopped never finished: say so, rather than leave it looking busy.
-await db.updateTable('jobs').set({ status: 'failed', finished_at: new Date(), step: null, error: 'ContentSkills was stopped before this finished. Start it again.' }).where('status', 'in', ['queued', 'running']).execute();
+// A job that was actively running when this was last stopped never finished: say so, rather than leave it looking busy.
+// Queued jobs stay intact in their saved order and resume automatically once the server finishes starting.
+await db.updateTable('jobs').set({ status: 'failed', finished_at: new Date(), step: null, error: 'ContentSkills was stopped before this finished. Start it again.' }).where('status', '=', 'running').execute();
 
 // --- The API, with the storage links it hands out served by itself
 const api = await buildServer(
@@ -493,6 +494,8 @@ const listen = async (app: { listen(options: { port: number; host: string }): Pr
 await listen(api, 'api');
 await listen(preview, 'preview');
 await listen(mcp, 'mcp');
+// Resume any queued jobs preserved from before the last restart.
+kickPump();
 
 // --- The web app, told there is nobody to sign in
 const web = spawn(process.platform === 'win32' ? 'npx.cmd' : 'npx', ['next', process.env.NODE_ENV === 'production' ? 'start' : 'dev', '--port', String(PORTS.web), '--hostname', HOST], {
