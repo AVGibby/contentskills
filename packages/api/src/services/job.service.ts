@@ -27,11 +27,14 @@ export interface LocalQueueControl {
   };
   setMaxConcurrent: (maxConcurrent: number) => Promise<number> | number;
   cancelRunning: (jobId: string) => boolean;
+  isPaused: () => boolean;
+  setPaused: (paused: boolean) => Promise<boolean> | boolean;
 }
 
 export type CancelJobResult = { t: 'ok'; job: QueueJob } | { t: 'not_found' } | { t: 'already_finished' };
 export type ReorderQueueResult = { t: 'ok'; queue: RenderQueueState } | { t: 'not_found' };
 export type UpdateQueueSettingsResult = { t: 'ok'; maxConcurrent: number } | { t: 'unsupported' };
+export type PauseQueueResult = { t: 'ok'; queue: RenderQueueState } | { t: 'unsupported' };
 
 export interface JobService {
   start(userId: string, project: string, input: JobInput): Promise<StartJobResult>;
@@ -41,6 +44,8 @@ export interface JobService {
   reorder(userId: string, ids: string[]): Promise<ReorderQueueResult>;
   cancel(userId: string, id: string): Promise<CancelJobResult>;
   updateSettings(maxConcurrent: number): Promise<UpdateQueueSettingsResult>;
+  pause(userId: string, mode: 'after_current' | 'stop_current'): Promise<PauseQueueResult>;
+  resume(userId: string): Promise<PauseQueueResult>;
 }
 
 export interface JobInput {
@@ -368,6 +373,7 @@ export function makeJobService(deps: {
     return {
       maxConcurrent: lockSnap?.maxConcurrent ?? 1,
       canAdjustConcurrency: Boolean(deps.localControl),
+      paused: deps.localControl?.isPaused() ?? false,
       lock: lockSnap
         ? {
             busy: lockSnap.busy,
@@ -519,6 +525,37 @@ export function makeJobService(deps: {
       if (!deps.localControl) return { t: 'unsupported' };
       const saved = await deps.localControl.setMaxConcurrent(maxConcurrent);
       return { t: 'ok', maxConcurrent: saved };
+    },
+
+    async pause(userId, mode) {
+      if (!deps.localControl) return { t: 'unsupported' };
+      await deps.localControl.setPaused(true);
+      if (mode === 'stop_current') {
+        const runningRows = await db
+          .selectFrom('jobs')
+          .select('id')
+          .where('owner_id', '=', userId)
+          .where('status', '=', 'running')
+          .execute();
+        if (runningRows.length > 0) {
+          const ids = runningRows.map((row) => row.id);
+          await db
+            .updateTable('jobs')
+            .set({ status: 'failed', finished_at: new Date(), step: null, error: 'Stopped when render queue was paused.' })
+            .where('owner_id', '=', userId)
+            .where('id', 'in', ids)
+            .where('status', '=', 'running')
+            .execute();
+          for (const id of ids) deps.localControl.cancelRunning(id);
+        }
+      }
+      return { t: 'ok', queue: await loadQueue(userId) };
+    },
+
+    async resume(userId) {
+      if (!deps.localControl) return { t: 'unsupported' };
+      await deps.localControl.setPaused(false);
+      return { t: 'ok', queue: await loadQueue(userId) };
     },
   };
 }

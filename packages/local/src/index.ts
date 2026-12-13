@@ -184,6 +184,7 @@ const activeProjectIds = new Set<string>();
 let activeCarouselCount = 0;
 let activeWorkers = 0;
 let stopping = false;
+let paused = false;
 let claimChain: Promise<void> = Promise.resolve();
 
 function withClaimLock<T>(fn: () => Promise<T>): Promise<T> {
@@ -239,7 +240,7 @@ async function reserveNextRunnable() {
 }
 
 function kickPump() {
-  if (stopping) return;
+  if (stopping || paused) return;
   const limit = lockMod.getMaxConcurrent();
   while (activeWorkers < limit) {
     activeWorkers += 1;
@@ -250,7 +251,7 @@ function kickPump() {
 async function workerFiber() {
   try {
     for (;;) {
-      if (stopping || activeWorkers > lockMod.getMaxConcurrent()) break;
+      if (stopping || paused || activeWorkers > lockMod.getMaxConcurrent()) break;
       const preview = await peekNextRunnable();
       if (!preview) break;
 
@@ -268,6 +269,7 @@ async function workerFiber() {
 
       let reserved: Awaited<ReturnType<typeof reserveNextRunnable>> = null;
       try {
+        if (stopping || paused) break;
         // Re-read and atomically reserve the #1 queued job right after acquiring the slot so reordering takes effect and two fibers never collide.
         reserved = await reserveNextRunnable();
         if (!reserved) break;
@@ -298,10 +300,10 @@ async function workerFiber() {
     }
   } finally {
     activeWorkers = Math.max(0, activeWorkers - 1);
-    if (activeWorkers === 0 && !stopping) {
+    if (activeWorkers === 0 && !stopping && !paused) {
       void peekNextRunnable()
         .then((pending) => {
-          if (pending && !stopping) kickPump();
+          if (pending && !stopping && !paused) kickPump();
         })
         .catch(() => undefined);
     }
@@ -340,6 +342,12 @@ const localControl = {
     if (!controller) return false;
     controller.abort();
     return true;
+  },
+  isPaused: () => paused,
+  setPaused: (next: boolean) => {
+    paused = next;
+    if (!paused) kickPump();
+    return paused;
   },
 };
 

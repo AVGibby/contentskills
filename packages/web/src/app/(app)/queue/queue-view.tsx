@@ -1,7 +1,7 @@
 'use client';
 
 import type { JobKind, QueueJob, RenderQueueState } from '@contentskills/api-schema';
-import { ActionIcon, Anchor, Button, Card, Group, Modal, SegmentedControl, Skeleton, Stack, Text, Title, Tooltip } from '@mantine/core';
+import { ActionIcon, Anchor, Button, Card, Group, Menu, Modal, SegmentedControl, Skeleton, Stack, Text, Title, Tooltip } from '@mantine/core';
 import { notifications } from '@mantine/notifications';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import Link from 'next/link';
@@ -64,6 +64,7 @@ export function QueueView() {
   const [selectedConcurrent, setSelectedConcurrent] = useState<string>('1');
   const [confirmConcurrent, setConfirmConcurrent] = useState<number | null>(null);
   const [confirmStopJob, setConfirmStopJob] = useState<QueueJob | null>(null);
+  const [confirmPauseStop, setConfirmPauseStop] = useState(false);
   const [dragId, setDragId] = useState<string | null>(null);
   const [dragOverId, setDragOverId] = useState<string | null>(null);
   const [, setTick] = useState(0);
@@ -130,6 +131,37 @@ export function QueueView() {
     },
   });
 
+  const pauseQueue = useMutation({
+    mutationFn: (mode: 'after_current' | 'stop_current') => unwrap(api.jobs.pause({ body: { mode } })),
+    onSuccess: (next, mode) => {
+      setConfirmPauseStop(false);
+      queryClient.setQueryData(queueKeys.all, next);
+      notifications.show({
+        message:
+          mode === 'stop_current'
+            ? 'Render queue paused and active render stopped. Queued jobs are held in order.'
+            : next.running.length > 0
+              ? 'Queue will pause after the current render finishes.'
+              : 'Render queue paused. Queued jobs are held in order.',
+      });
+    },
+    onError: (error) => {
+      setConfirmPauseStop(false);
+      notifications.show({ color: 'red', message: error.message });
+    },
+  });
+
+  const resumeQueue = useMutation({
+    mutationFn: () => unwrap(api.jobs.resume()),
+    onSuccess: (next) => {
+      queryClient.setQueryData(queueKeys.all, next);
+      notifications.show({ message: 'Render queue resumed.' });
+    },
+    onError: (error) => {
+      notifications.show({ color: 'red', message: error.message });
+    },
+  });
+
   const moveJob = (index: number, targetIndex: number) => {
     const queued = data?.queued ?? [];
     if (index < 0 || index >= queued.length || targetIndex < 0 || targetIndex >= queued.length || index === targetIndex) return;
@@ -168,16 +200,76 @@ export function QueueView() {
                 {totalActive}/{currentMax} {currentMax === 1 ? 'slot' : 'slots'} active
               </span>
             )}
+            {data?.paused && (
+              <span className="cs-pill" data-tone="todo">
+                {data.running.length > 0 ? 'Pausing after current' : 'Paused'}
+              </span>
+            )}
             {totalWaiting > 0 && <span className="cs-count">{totalWaiting} waiting</span>}
           </Group>
           <Text c="dimmed" mt={4}>
-            See what is rendering now, rearrange what runs next, cancel jobs, or adjust how many renders may run at once.
+            See what is rendering now, rearrange what runs next, pause or cancel jobs, and adjust how many renders may run at once.
           </Text>
         </div>
-        <Button variant="default" loading={queue.isRefetching} onClick={() => void queue.refetch()}>
-          Refresh
-        </Button>
+        <Group gap="xs">
+          {data?.canAdjustConcurrency &&
+            (data.paused ? (
+              <Button loading={resumeQueue.isPending} onClick={() => resumeQueue.mutate()}>
+                Resume queue
+              </Button>
+            ) : data.running.length > 0 ? (
+              <Menu position="bottom-end" withinPortal>
+                <Menu.Target>
+                  <Button variant="default" loading={pauseQueue.isPending}>
+                    Pause ▾
+                  </Button>
+                </Menu.Target>
+                <Menu.Dropdown>
+                  <Menu.Item onClick={() => pauseQueue.mutate('after_current')}>
+                    Pause after current job
+                  </Menu.Item>
+                  <Menu.Item color="red" onClick={() => setConfirmPauseStop(true)}>
+                    Pause &amp; stop current job
+                  </Menu.Item>
+                </Menu.Dropdown>
+              </Menu>
+            ) : (
+              <Button variant="default" loading={pauseQueue.isPending} onClick={() => pauseQueue.mutate('after_current')}>
+                Pause queue
+              </Button>
+            ))}
+          <Button variant="default" loading={queue.isRefetching} onClick={() => void queue.refetch()}>
+            Refresh
+          </Button>
+        </Group>
       </Group>
+
+      {data?.paused && (
+        <Card padding="md" style={{ borderColor: 'var(--cs-accent)' }}>
+          <Group justify="space-between" align="center" wrap="wrap" gap="sm">
+            <div>
+              <Text fw={700} size="sm">
+                {data.running.length > 0 ? 'Pausing after the current render finishes' : 'Render queue is paused'}
+              </Text>
+              <Text size="xs" c="dimmed" mt={2}>
+                {data.running.length > 0
+                  ? 'The active render will finish normally, and all queued jobs will stay held in order until you resume.'
+                  : 'All queued jobs are held in their current order. Click Resume queue whenever you are ready to continue.'}
+              </Text>
+            </div>
+            <Group gap="xs">
+              {data.running.length > 0 && (
+                <Button size="xs" variant="light" color="red" loading={pauseQueue.isPending} onClick={() => setConfirmPauseStop(true)}>
+                  Stop current job now
+                </Button>
+              )}
+              <Button size="xs" loading={resumeQueue.isPending} onClick={() => resumeQueue.mutate()}>
+                Resume queue
+              </Button>
+            </Group>
+          </Group>
+        </Card>
+      )}
 
       {/* Concurrency dial: Select -> Apply -> Confirm */}
       {data?.canAdjustConcurrency && (
@@ -531,6 +623,31 @@ export function QueueView() {
             </Group>
           </Stack>
         )}
+      </Modal>
+
+      {/* Confirm modal for pausing and stopping the active render */}
+      <Modal
+        opened={confirmPauseStop}
+        onClose={() => setConfirmPauseStop(false)}
+        title="Pause queue and stop current render?"
+        centered
+      >
+        <Stack gap="sm">
+          <Text size="sm" c="dimmed">
+            This pauses the queue immediately and stops the currently running render{data && data.running.length > 1 ? 's' : ''}. Queued jobs stay in their exact order and will wait until you click <strong>Resume queue</strong>.
+          </Text>
+          <Text size="sm" c="dimmed">
+            The stopped render will need to be started again when you’re ready (already-rendered frames remain cached).
+          </Text>
+          <Group justify="flex-end" mt="xs">
+            <Button variant="default" onClick={() => setConfirmPauseStop(false)} disabled={pauseQueue.isPending}>
+              Cancel
+            </Button>
+            <Button color="red" loading={pauseQueue.isPending} onClick={() => pauseQueue.mutate('stop_current')}>
+              Pause &amp; stop current
+            </Button>
+          </Group>
+        </Stack>
       </Modal>
 
       {/* Confirm modal for stopping a running render */}

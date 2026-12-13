@@ -7,6 +7,7 @@ describe('render queue API', () => {
   let userA: string;
   let userB: string;
   let maxConcurrent = 1;
+  let paused = false;
   const aborted: string[] = [];
 
   beforeAll(async () => {
@@ -27,6 +28,11 @@ describe('render queue API', () => {
         cancelRunning: (jobId) => {
           aborted.push(jobId);
           return true;
+        },
+        isPaused: () => paused,
+        setPaused: (next) => {
+          paused = next;
+          return paused;
         },
       },
     });
@@ -89,6 +95,26 @@ describe('render queue API', () => {
     expect((await h.api.jobs.updateSettings({ body: { maxConcurrent: 0 } })).status).toBe(400);
     expect((await h.api.jobs.updateSettings({ body: { maxConcurrent: 5 } })).status).toBe(400);
     expect((await h.api.jobs.updateSettings({ body: { maxConcurrent: 1 } }))).toMatchObject({ ok: true, data: { maxConcurrent: 1 } });
+
+    // Pause after current keeps running jobs alive and preserves queued order; pause & stop stops running jobs while keeping queued jobs intact; resume unpauses.
+    const jobD = await h.api.jobs.start({ params: { name: 'queue-b' }, body: { kind: 'stills' } });
+    if (!jobD.ok) throw new Error('failed to start jobD');
+    await h.db.updateTable('jobs').set({ status: 'running', started_at: new Date(), heartbeat_at: new Date() }).where('id', '=', jobA.data.id).execute();
+
+    const pausedAfter = await h.api.jobs.pause({ body: { mode: 'after_current' } });
+    expect(pausedAfter.ok && pausedAfter.data.paused).toBe(true);
+    expect(pausedAfter.ok && pausedAfter.data.running.map((j) => j.id)).toContain(jobA.data.id);
+    expect(pausedAfter.ok && pausedAfter.data.queued.map((j) => j.id)).toContain(jobD.data.id);
+
+    const pausedStop = await h.api.jobs.pause({ body: { mode: 'stop_current' } });
+    expect(pausedStop.ok && pausedStop.data.paused).toBe(true);
+    expect(pausedStop.ok && pausedStop.data.running).toHaveLength(0);
+    expect(pausedStop.ok && pausedStop.data.queued.map((j) => j.id)).toContain(jobD.data.id);
+    expect(aborted).toContain(jobA.data.id);
+
+    const resumed = await h.api.jobs.resume();
+    expect(resumed.ok && resumed.data.paused).toBe(false);
+    expect(resumed.ok && resumed.data.queued.map((j) => j.id)).toContain(jobD.data.id);
   });
 
   it('resolves the right brand on carousel queue jobs even when a legacy default-workspace brand is no longer primary', async () => {

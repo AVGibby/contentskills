@@ -114,8 +114,12 @@ export function Shell({ children }: { children: ReactNode }) {
                   {link.label}
                 </span>
                 {link.href === '/queue' && (
-                  <span className="cs-count" style={{ fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' }}>
-                    {queueCount} / {queueSlots}
+                  <span
+                    className="cs-count"
+                    title={queue.data?.paused ? 'Render queue is paused' : undefined}
+                    style={{ fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' }}
+                  >
+                    {queue.data?.paused ? `⏸ ${queueCount} / ${queueSlots}` : `${queueCount} / ${queueSlots}`}
                   </span>
                 )}
               </span>
