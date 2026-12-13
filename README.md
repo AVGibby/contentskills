@@ -109,7 +109,7 @@ Give your agent a file's path, or drag the video into the chat, when a prompt ne
 | Pick a whole look | `make it in the gta6 theme` |
 | Plan a week of posts and carousels | `plan my week` or `create a carousel style from these screenshots` |
 | Open the web app | `open my studio` |
-| Post to social media | `post this video to Instagram and TikTok` (through [Blotato](https://www.blotato.com)) |
+| Post to social media | `post this video to Instagram and TikTok` (through [Blotato](https://www.blotato.com/?utm_source=contentskills&utm_medium=readme&utm_campaign=contentskills&utm_content=readme)) |
 
 > [!IMPORTANT]
 > **Your videos live in the web app: http://localhost:3000**
@@ -198,6 +198,7 @@ agent ("make me a theme from minimal with my colours and the Sora font").
 | <img src="docs/readme/effects/app-strike.jpg" width="110" alt="app-strike"> | `app-strike` | Editing-app tiles pop in and get red crosses. |
 | <img src="docs/readme/effects/screen-scroll.jpg" width="110" alt="screen-scroll"> | `screen-scroll` | A browser window scrolls down a tall screenshot with a cursor, like a screen recording. |
 | <img src="docs/readme/effects/proof-deck.jpg" width="110" alt="proof-deck"> | `proof-deck` | Stills from the finished edit are dealt like tilted cards behind you. |
+| <img src="docs/readme/effects/edit-looks.jpg" width="110" alt="edit looks"> | `myth_marker`, `poll_glass` and 28 more | Thirty designed edit effects: a huge word behind your head and a card, chart or panel under your face (a myth slashed, a poll, a streak grid, a split-flap countdown, a podcast player, a chalk cheat sheet), every piece entering with overshoot. Ask for one by name with `/make-video`, like the other edit effects ("put the poll look at 4 seconds"). |
 | <img src="docs/readme/effects/backdrop.jpg" width="110" alt="backdrop"> | `backdrop` | An accent-colour background with soft top-light and a drifting grid. |
 
 **Everything else**

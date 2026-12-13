@@ -14,7 +14,7 @@ const el = (tag, attrs = {}, ...children) => { const node = Object.assign(docume
 const box = (node, r) => Object.assign(node.style, {position: 'absolute', left: r.x + 'px', top: r.y + 'px', width: r.width + 'px', height: r.height + 'px'});
 const fill = node => { Object.assign(node.style, {position: 'absolute', inset: '0'}); return node; };
 
-export async function run({project, storyboard, renderMode, embed = false}) {
+export async function run({project, storyboard, renderMode, embed = false, captionsOff = false}) {
   const frame = $('frame'), base = `/projects/${project}/`;
   const get = async file => { const response = await fetch(base + file, {cache: 'no-store'}); return response.ok ? response.json() : null; };
   const words = (await get('words.json'))?.words ?? [], faces = await get('faces.json');
@@ -64,7 +64,9 @@ export async function run({project, storyboard, renderMode, embed = false}) {
       }
     } else if (overlay.region) box(host, overlay.region); else Object.assign(host.style, {position: 'absolute', inset: '0'});
     outer.style.visibility = 'hidden'; parent.append(outer);
-    const props = {...overlay.props, life: overlay.life + (overlay.offset ?? 0), at: overlay.start - (overlay.offset ?? 0), locate, project: stats};
+    // "origin": the video's time at the piece's own 0, so a face-following piece asks locate(origin + t). "at" stays the
+    // piece's own (a delay before it animates), never the overlay's start.
+    const props = {...overlay.props, life: overlay.life + (overlay.offset ?? 0), origin: overlay.start - (overlay.offset ?? 0), locate, project: stats};
     if (overlay.region && !overlay.cutaway) props.clear ??= true;      // a card floating over footage is see-through
     const piece = await loadPiece(host, overlay.piece, props, from, from === themeName ? style : null);      // an accent theme keeps its own look
     for (const child of host.children) Object.assign(child.style, {display: 'block', width: '100%', height: '100%'});
@@ -134,8 +136,10 @@ export async function run({project, storyboard, renderMode, embed = false}) {
     if (capStyle) { await loadThemeFonts(from); await document.fonts.load(`20px "${capStyle.font}"`); const host = fill(el('div')); layer.append(host); set = {...mountCaptions(host, capStyle, timeline.words), host, key}; }
     captionSets.set(key, set); return set;
   };
-  const mainCaptions = storyboard.captions ? await captionsFor(storyboard.captions, themeName) : {seek() {}, host: null};
-  for (const span of spans) span.set = span.style || span.size || span.words || span.theme || span.profile === false ? await captionsFor(span.style ?? storyboard.captions, span.theme ?? themeName, {size: Number(span.size) || 1, words: Number(span.words) || 0, plain: span.profile === false}) : mainCaptions;
+  // captionsOff: the caller draws the captions itself (lean-make's subtitle burn-in), so the page
+  // mounts none — the graphics frames must not carry a second copy of them.
+  const mainCaptions = !captionsOff && storyboard.captions ? await captionsFor(storyboard.captions, themeName) : {seek() {}, host: null};
+  for (const span of spans) span.set = !captionsOff && (span.style || span.size || span.words || span.theme || span.profile === false) ? await captionsFor(span.style ?? storyboard.captions, span.theme ?? themeName, {size: Number(span.size) || 1, words: Number(span.words) || 0, plain: span.profile === false}) : mainCaptions;
   const ramp = (t, a, b, len = .16) => Math.max(0, Math.min(1, (t - a) / len, (b - t) / len));
 
   // Face-aware captions: each phrase takes the first clear spot (bottom of the safe zone, under the chin, above the head, smaller),
@@ -245,7 +249,7 @@ export async function run({project, storyboard, renderMode, embed = false}) {
         ...(texts ? {texts: measureTexts(views.filter(v => v.outer.style.visibility !== 'hidden').map(v => [v.overlay.piece, v.outer]), frame, width)} : {})};
     },
     /** The words the captions are built from (words.json), for the caption sync check. */
-    words: () => timeline.words.map(w => [w.text, w.start, w.end]), captions: Boolean(storyboard.captions)};
+    words: () => timeline.words.map(w => [w.text, w.start, w.end]), captions: !captionsOff && Boolean(storyboard.captions)};
   window.__ready = true;
   if (renderMode) return;
 

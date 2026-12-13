@@ -68,6 +68,9 @@ def spread(tokens, duration):
 shots = {}
 pronounce = settings.get('pronounce') if isinstance(settings.get('pronounce'), dict) else {}
 for shot in storyboard['shots']:
+    # A shot id becomes a file name here: the same rule as the check (pipeline/timeline.js), so it cannot name a path.
+    if not re.fullmatch(r'[a-z0-9-]+', str(shot.get('id') or '')):
+        sys.exit(f"Shot {str(shot.get('id'))[:40]!r} needs an \"id\" made of lowercase letters, digits and dashes. Run the check on the storyboard first.")
     text = (shot.get('narration') or '').strip()
     if not text: continue
     phones = phonemize_with_lexicon(text, kokoro.tokenizer.vocab, pronounce)
