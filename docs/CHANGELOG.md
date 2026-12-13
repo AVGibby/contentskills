@@ -2,6 +2,9 @@
 
 All notable local changes to this fork (`AVGibby/contentskills`) on top of `upstream/main` (`9db6bf1`) are recorded here.
 
+## [2026-12-13] — Brand Avatars on My Videos Cards (`feat/my-videos-card-avatars`, `95a18b5`) — Merged to `main`
+- Added `<BrandAvatar brand={project.brand} size={24} />` beside the title/slug on every card in `packages/web/src/app/(app)/projects/projects.tsx`.
+
 ## [2026-12-13] — Upstream Sync (`update/upstream-2026-12-13`, `7220803`) — Merged to `main`
 - Synced 18 upstream commits (`5a5e131..e964eaf`): 30 new designed edit effects (`myth_marker`, `poll_glass`, `streak_grid`, `top_3_podium`, `coming_soon_splitflap`, etc. — catalog now 3,066 items), FFmpeg caption burning + empty-frame skipping in `lean-make` (`pipeline/captions-simple.mjs`), browser network/cookie/preview security hardening (`pipeline/net-guard.mjs`), and caption/footage timing polish.
 - Resolved 4 conflicts (`pipeline/clip.mjs`, `pipeline/lean-make.mjs`, `pipeline/style.mjs`, `packages/library/src/catalog.gen.json`), keeping our machine-wide render lock and custom theme pieces intact.

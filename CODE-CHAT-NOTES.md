@@ -29,6 +29,7 @@ All 5 branches from the Dec 9 work have been merged into `main`, verified (`type
 18. `feat/queue-pause` (`16a602e`) — Added `POST /v1/queue/pause` (`after_current` & `stop_current`), `POST /v1/queue/resume`, worker pause gating in `packages/local`, and Pause/Resume controls + sidebar `⏸` indicator on `/queue`.
 19. `fix/stable-video-playback` (`4e731f7`) — Added `useStableMediaUrl` (`packages/web/src/lib/stable-media-url.ts`) to prevent 15s signed-URL signature churn from reloading and pausing `<video>` playback in Brand Studio, Project Review, and Renders.
 20. `update/upstream-2026-12-13` (`7220803`) — Synced 18 upstream commits (`5a5e131..e964eaf`: 30 new edit effects, `lean-make` FFmpeg caption burning, `net-guard.mjs` browser/preview security hardening, caption/footage timing polish); regenerated `catalog.gen.json` (3,066 items) and synced `packages/engine/vendor/`.
+21. `feat/my-videos-card-avatars` (`95a18b5`) — Added `<BrandAvatar brand={project.brand} size={24} />` beside the title/slug on every card in `packages/web/src/app/(app)/projects/projects.tsx`.
 
 ### Backup & Worktree State
 - Safety backup branches preserved on `origin`:
