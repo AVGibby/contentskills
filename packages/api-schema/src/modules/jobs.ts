@@ -124,6 +124,8 @@ export const RenderQueueState = Type.Object({
   maxConcurrent: Type.Integer({ minimum: 1, maximum: 4 }),
   /** True when the concurrency dial can be adjusted (local single-machine mode). */
   canAdjustConcurrency: Type.Boolean(),
+  /** True when the render queue is paused (queued jobs are held in order until resumed). */
+  paused: Type.Boolean(),
   /** Live machine lock holders (including external CLI scripts) and waiters; null in hosted mode. */
   lock: Nullable(
     Type.Object({
@@ -295,5 +297,25 @@ export const jobs = {
     tags: ['jobs'],
     body: Type.Object({ maxConcurrent: Type.Integer({ minimum: 1, maximum: 4 }) }, { additionalProperties: false }),
     response: Type.Object({ maxConcurrent: Type.Integer({ minimum: 1, maximum: 4 }) }),
+  }),
+  pause: defineRoute({
+    method: 'POST',
+    path: '/v1/queue/pause',
+    auth: 'user',
+    summary: 'Pause the render queue, either after the current render finishes or by stopping it immediately',
+    tags: ['jobs'],
+    body: Type.Object(
+      { mode: Type.Union([Type.Literal('after_current'), Type.Literal('stop_current')]) },
+      { additionalProperties: false },
+    ),
+    response: RenderQueueState,
+  }),
+  resume: defineRoute({
+    method: 'POST',
+    path: '/v1/queue/resume',
+    auth: 'user',
+    summary: 'Resume a paused render queue so queued jobs start running in order',
+    tags: ['jobs'],
+    response: RenderQueueState,
   }),
 };

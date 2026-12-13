@@ -72,4 +72,24 @@ export function jobRoutes(app: FastifyInstance, options: { jobs: JobService }) {
         throw new ClientError(400, 'concurrency_not_configurable', 'Allowable concurrent renders can only be changed when running ContentSkills locally on your computer.');
     }
   });
+
+  route(app, ApiSpec.jobs.pause, async ({ user, body }) => {
+    const result = await jobs.pause(user.userId, body.mode);
+    switch (result.t) {
+      case 'ok':
+        return result.queue;
+      case 'unsupported':
+        throw new ClientError(400, 'pause_not_supported', 'Pausing the render queue is only available when running ContentSkills locally on your computer.');
+    }
+  });
+
+  route(app, ApiSpec.jobs.resume, async ({ user }) => {
+    const result = await jobs.resume(user.userId);
+    switch (result.t) {
+      case 'ok':
+        return result.queue;
+      case 'unsupported':
+        throw new ClientError(400, 'pause_not_supported', 'Resuming the render queue is only available when running ContentSkills locally on your computer.');
+    }
+  });
 }
