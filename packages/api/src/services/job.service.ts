@@ -5,7 +5,7 @@ import type { Selectable } from 'kysely';
 import { isPublicUrl } from '@contentskills/shared';
 import type { FileService } from './file.service';
 import type { ProjectService } from './project.service';
-import type { ProjectBrandLookup } from './studio.service';
+import { resolveProjectBrand, type ProjectBrandLookup } from './studio.service';
 
 export type StartJobResult =
   | { t: 'ok'; job: Job }
@@ -307,22 +307,7 @@ export function makeJobService(deps: {
   const resolveQueueBrand = (row: QueueRow, lookup: ProjectBrandLookup | null): ProjectBrand | null => {
     if (!lookup) return null;
     if (row.project_name) {
-      const explicit = lookup.byProject.get(row.project_name);
-      if (explicit) return explicit;
-      const sbBrand = typeof row.project_storyboard?.brand === 'string' ? row.project_storyboard.brand.trim().toLowerCase() : '';
-      if (sbBrand) {
-        const hit = lookup.brands.find((b) => b.slug === sbBrand);
-        if (hit) return { slug: hit.slug, displayName: hit.displayName, accent: hit.accent, avatar: hit.avatar };
-      }
-      const haystack = `${row.project_name} ${JSON.stringify(row.project_storyboard ?? {})}`.toLowerCase();
-      for (const b of lookup.brands) {
-        const handle = b.handle.trim().toLowerCase().replace(/^@+/, '');
-        if (handle.length >= 3 && haystack.includes(`@${handle}`)) return { slug: b.slug, displayName: b.displayName, accent: b.accent, avatar: b.avatar };
-        if (b.slug.length >= 4 && new RegExp(`(^|[^a-z0-9])${b.slug.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}([^a-z0-9]|$)`).test(haystack)) {
-          return { slug: b.slug, displayName: b.displayName, accent: b.accent, avatar: b.avatar };
-        }
-      }
-      return null;
+      return resolveProjectBrand(row.project_name, row.project_storyboard, lookup);
     }
     // Brand-workspace job (e.g. carousel): match input.brand against slug or workspaceSlug (e.g. legacy 'default').
     const slug = typeof (row.input as { brand?: unknown }).brand === 'string' ? String((row.input as { brand?: unknown }).brand).toLowerCase() : '';

@@ -310,4 +310,25 @@ describe('the Brand Studio', () => {
     h.as(keyRes.data.key);
     expect((await h.api.projects.finish({ params: { name: 'auto-proj' }, body: {} })).status).toBe(403);
   });
+
+  it('matches unlinked projects by unique 3+ letter brand-initials prefix and refuses ambiguous acronyms', async () => {
+    h.as(await sign(USER_A));
+    await h.api.brand.createBrand({ body: { slug: 'north-star-media', displayName: 'North Star Media', handle: '@northstarmedia' } });
+    await h.api.brand.createBrand({ body: { slug: 'paws-claws-and-jaws', displayName: 'Paws, Claws & Jaws', handle: '@pawsclawsjaws' } });
+    await h.api.brand.createBrand({ body: { slug: 'alpha-beta-club', displayName: 'Alpha Beta Club', handle: '@alphabetaclub' } });
+    await h.api.brand.createBrand({ body: { slug: 'alpha-bravo-crew', displayName: 'Alpha Bravo Crew', handle: '@alphabravocrew' } });
+
+    const validStoryboard = faceless as Record<string, unknown>;
+    await h.api.projects.create({ body: { name: 'nsm-ep007-de', storyboard: validStoryboard, source: 'mcp' } });
+    await h.api.projects.create({ body: { name: 'pcj-otter-01', storyboard: validStoryboard, source: 'mcp' } });
+    await h.api.projects.create({ body: { name: 'abc-ambiguous-01', storyboard: validStoryboard, source: 'mcp' } });
+
+    const listed = await h.api.projects.list();
+    expect(listed.ok).toBe(true);
+    if (!listed.ok) return;
+    const byName = new Map(listed.data.projects.map((p) => [p.name, p.brand?.slug ?? null]));
+    expect(byName.get('nsm-ep007-de')).toBe('north-star-media');
+    expect(byName.get('pcj-otter-01')).toBe('paws-claws-and-jaws');
+    expect(byName.get('abc-ambiguous-01')).toBeNull();
+  });
 });

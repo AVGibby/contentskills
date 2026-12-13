@@ -36,6 +36,71 @@ export interface ProjectBrandLookup {
   brands: (ProjectBrand & { handle: string; workspaceSlug: string; autoApprove: boolean })[];
 }
 
+const escapeBrandRegExp = (value: string) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+const BRAND_STOP_WORDS = new Set(['and', 'the', 'of', 'for', 'a', 'an']);
+
+/** Candidate 3+ letter acronym prefixes derived from a brand slug (e.g. `bite-sized-finance` -> `bsf`, `paws-claws-and-jaws` -> `pcaj`, `pcj`). */
+function brandInitials(slug: string): string[] {
+  const words = slug
+    .toLowerCase()
+    .split(/[-_]+/)
+    .filter(Boolean);
+  if (words.length < 3) return [];
+  const all = words.map((w) => w[0]!).join('');
+  const meaningful = words.filter((w) => !BRAND_STOP_WORDS.has(w)).map((w) => w[0]!).join('');
+  const out = new Set<string>();
+  if (all.length >= 3) out.add(all);
+  if (meaningful.length >= 3) out.add(meaningful);
+  return [...out];
+}
+
+/**
+ * Resolves a ContentSkills video project to its owning Brand Studio:
+ * 1. Explicit `**Project:** <slug>` link in a brand's weekly `post.md`
+ * 2. Explicit `storyboard.brand` slug
+ * 3. `@handle` or full brand slug word-boundary match in the project name / storyboard
+ * 4. Unique 3+ letter brand-initials prefix on the project name (e.g. `bsf-ep007-hi` -> `bite-sized-finance`)
+ */
+export function resolveProjectBrand(
+  projectName: string,
+  storyboard: Record<string, unknown> | null | undefined,
+  lookup: ProjectBrandLookup | null | undefined,
+): ProjectBrand | null {
+  if (!lookup) return null;
+  const linked = lookup.byProject.get(projectName);
+  if (linked) return linked;
+
+  const sbBrand = typeof storyboard?.brand === 'string' ? storyboard.brand.trim().toLowerCase() : '';
+  if (sbBrand) {
+    const match = lookup.brands.find((entry) => entry.slug === sbBrand);
+    if (match) return { slug: match.slug, displayName: match.displayName, accent: match.accent, avatar: match.avatar };
+  }
+  if (lookup.brands.length === 0) return null;
+
+  const haystack = `${projectName}\n${JSON.stringify(storyboard ?? {})}`.toLowerCase();
+  for (const entry of lookup.brands) {
+    const handle = entry.handle.trim().replace(/^@+/, '').toLowerCase();
+    if (handle.length >= 3 && new RegExp(`@${escapeBrandRegExp(handle)}(?:[^a-z0-9_]|$)`, 'i').test(haystack)) {
+      return { slug: entry.slug, displayName: entry.displayName, accent: entry.accent, avatar: entry.avatar };
+    }
+    if (entry.slug.length >= 4 && new RegExp(`(?:^|[^a-z0-9])${escapeBrandRegExp(entry.slug)}(?:$|[^a-z0-9])`, 'i').test(haystack)) {
+      return { slug: entry.slug, displayName: entry.displayName, accent: entry.accent, avatar: entry.avatar };
+    }
+  }
+
+  // Unique initials prefix fallback (only when a project starts with `<initials>-` and exactly one brand owns that acronym).
+  const firstSegment = projectName.toLowerCase().split(/[-_]/)[0] ?? '';
+  if (firstSegment.length >= 3 && projectName.length > firstSegment.length) {
+    const matches = lookup.brands.filter((entry) => brandInitials(entry.slug).includes(firstSegment));
+    if (matches.length === 1) {
+      const only = matches[0]!;
+      return { slug: only.slug, displayName: only.displayName, accent: only.accent, avatar: only.avatar };
+    }
+  }
+
+  return null;
+}
+
 export interface StudioService {
   listBrands(userId: string): Promise<BrandSummary[]>;
   createBrand(userId: string, input: CreateBrandInput): Promise<{ t: 'ok'; brand: BrandSummary } | { t: 'exists' } | { t: 'reserved' } | { t: 'limit_reached' }>;
