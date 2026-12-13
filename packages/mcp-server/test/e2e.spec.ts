@@ -73,8 +73,11 @@ describe('projects through MCP', () => {
     expect((await call('contentskills_list_projects')).json()).toMatchObject([{ name: 'demo', approval: 'none' }]);
   });
 
-  it('offers no way to approve, and the API refuses an agent that tries directly', async () => {
-    expect(tools.some((tool) => /approv/i.test(tool.name))).toBe(false);
+  it('refuses agent approval for normal brands, and allows it only when the user enables brand auto-approve', async () => {
+    const refusedMcp = await call('contentskills_approve_project', { name: 'demo', revision: 2 });
+    expect(refusedMcp.isError).toBe(true);
+    expect(refusedMcp.text).toContain('autonomous workflow');
+
     harness.as(await sign(USER_A, { clientId: 'claude-desktop' }));
     expect((await harness.api.projects.approve({ params: { name: 'demo' }, body: { revision: 2 } })).status).toBe(403);
 

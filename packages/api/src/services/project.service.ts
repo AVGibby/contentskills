@@ -19,19 +19,21 @@ export type ProjectResult =
   /** There is no video to finish yet. */
   | { t: 'not_made' }
   /** The user left notes on the storyboard that have not been dealt with. */
-  | { t: 'open_notes' };
+  | { t: 'open_notes' }
+  /** An agent tried to approve or finish a project whose brand does not have autonomous workflow enabled. */
+  | { t: 'human_only'; action: 'approve' | 'finish'; brand?: string };
 
 export interface ProjectService {
   list(userId: string): Promise<ProjectSummary[]>;
   get(userId: string, name: string): Promise<ProjectResult>;
   create(userId: string, input: { name: string; storyboard?: JsonObject; plan?: JsonObject | null; source?: Source }): Promise<ProjectResult>;
   saveStoryboard(userId: string, name: string, input: { storyboard: JsonObject; plan?: JsonObject | null; expectedRevision?: number; source?: Source }): Promise<ProjectResult>;
-  approve(userId: string, name: string, revision: number): Promise<ProjectResult>;
+  approve(userId: string, name: string, revision: number, options?: { isHuman?: boolean }): Promise<ProjectResult>;
   revokeApproval(userId: string, name: string): Promise<ProjectResult>;
   listRevisions(userId: string, name: string): Promise<{ revision: number; source: string; createdAt: string }[] | null>;
   restoreRevision(userId: string, name: string, revision: number): Promise<ProjectResult>;
   /** Freezes the current video as the final one, through `keep`, which copies the file. */
-  finish(userId: string, name: string, keep: (projectId: string) => Promise<boolean>): Promise<ProjectResult>;
+  finish(userId: string, name: string, keep: (projectId: string) => Promise<boolean>, options?: { isHuman?: boolean }): Promise<ProjectResult>;
   reopen(userId: string, name: string): Promise<ProjectResult>;
   /** Deletes the project. `forget` is called first with its id, to remove what it keeps in storage. */
   /** Renames a project, or archives it or brings it back. A project with a job running keeps its name until the job is done. */
@@ -219,9 +221,15 @@ export function makeProjectService(deps: {
 
     saveStoryboard: save,
 
-    async approve(userId, name, revision) {
+    async approve(userId, name, revision, options) {
       const current = await store.get(userId, name);
       if (!current) return { t: 'not_found' };
+      if (options?.isHuman === false) {
+        const lookup = await deps.brandsFor?.(userId);
+        const brand = brandOf(current, lookup);
+        const entry = brand ? lookup?.brands.find((b) => b.slug === brand.slug) : undefined;
+        if (!entry?.autoApprove) return { t: 'human_only', action: 'approve', ...(brand ? { brand: brand.slug } : {}) };
+      }
       // The user approves what they saw: a storyboard edited since then is not it.
       if (revision !== current.revision) return { t: 'stale', revision: current.revision };
       const { problems } = await check(userId, current);
@@ -249,9 +257,15 @@ export function makeProjectService(deps: {
       return save(userId, name, { storyboard: earlier.storyboard, plan: earlier.plan, expectedRevision: record.revision, source: 'api' });
     },
 
-    async finish(userId, name, keep) {
+    async finish(userId, name, keep, options) {
       const record = await store.get(userId, name);
       if (!record) return { t: 'not_found' };
+      if (options?.isHuman === false) {
+        const lookup = await deps.brandsFor?.(userId);
+        const brand = brandOf(record, lookup);
+        const entry = brand ? lookup?.brands.find((b) => b.slug === brand.slug) : undefined;
+        if (!entry?.autoApprove) return { t: 'human_only', action: 'finish', ...(brand ? { brand: brand.slug } : {}) };
+      }
       if (!record.madeAt || !(await keep(record.id))) return { t: 'not_made' };
       const saved = await store.setFinished(userId, name, new Date().toISOString());
       return saved ? detail(userId, saved) : { t: 'not_found' };

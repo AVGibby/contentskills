@@ -25,6 +25,14 @@ function unwrap(result: ProjectResult): Project {
       throw new ClientError(409, 'video_not_made', 'There is no video to finish yet. Make the video first.');
     case 'not_valid':
       throw new ClientError(422, 'storyboard_not_valid', `The storyboard has ${result.problems.length} problem(s) to fix before it can be approved: ${result.problems.slice(0, 3).join(' ')}`);
+    case 'human_only':
+      throw new ClientError(
+        403,
+        'session_required',
+        result.brand
+          ? `Brand "${result.brand}" does not have autonomous workflow enabled. Turn it on in Brand Studio to let an agent ${result.action} its videos.`
+          : `Only a signed-in person can ${result.action} this video. Link it to a brand with autonomous workflow enabled in Brand Studio first.`,
+      );
   }
 }
 
@@ -49,7 +57,7 @@ export function projectRoutes(
   );
 
   route(app, ApiSpec.projects.approve, async ({ user, params, body }) =>
-    unwrap(await projects.approve(user.userId, params.name, body.revision)),
+    unwrap(await projects.approve(user.userId, params.name, body.revision, { isHuman: user.via === 'session' })),
   );
 
   route(app, ApiSpec.projects.revokeApproval, async ({ user, params }) =>
@@ -67,7 +75,7 @@ export function projectRoutes(
   });
 
   route(app, ApiSpec.projects.finish, async ({ user, params, body }) =>
-    unwrap(await projects.finish(user.userId, params.name, (projectId) => options.files.copyWithin(projectId, user.userId, body.file ?? 'out/cut.mp4', 'out/final.mp4'))),
+    unwrap(await projects.finish(user.userId, params.name, (projectId) => options.files.copyWithin(projectId, user.userId, body.file ?? 'out/cut.mp4', 'out/final.mp4'), { isHuman: user.via === 'session' })),
   );
 
   route(app, ApiSpec.projects.history, async ({ user, params }) => {

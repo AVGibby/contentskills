@@ -154,9 +154,10 @@ export const projects = {
   approve: defineRoute({
     method: 'POST',
     path: '/v1/projects/:name/approval',
-    // The sign-off is the user's own: an agent holding a key or an OAuth grant cannot give it.
-    auth: 'session',
-    summary: 'Record the user’s approval of the storyboard as it stands',
+    // Human sessions may approve any project; API keys / OAuth clients are refused (403) unless
+    // the project belongs to a brand where the user explicitly enabled auto_approve in Brand Studio.
+    auth: 'user',
+    summary: 'Record approval of the storyboard as it stands',
     tags: ['projects'],
     params: Params,
     body: Type.Object({ revision: Type.Integer() }, { additionalProperties: false }),
@@ -183,8 +184,9 @@ export const projects = {
   finish: defineRoute({
     method: 'POST',
     path: '/v1/projects/:name/final',
-    // The user says when a video is done.
-    auth: 'session',
+    // Human sessions may finish any project; API keys / OAuth clients are refused (403) unless
+    // the project belongs to a brand where the user explicitly enabled auto_approve in Brand Studio.
+    auth: 'user',
     summary: 'Mark the video finished and keep this version as out/final.mp4',
     tags: ['projects'],
     params: Params,

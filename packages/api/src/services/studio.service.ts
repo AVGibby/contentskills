@@ -33,7 +33,7 @@ export interface UpdateBrandInput {
 
 export interface ProjectBrandLookup {
   byProject: Map<string, ProjectBrand>;
-  brands: (ProjectBrand & { handle: string; workspaceSlug: string })[];
+  brands: (ProjectBrand & { handle: string; workspaceSlug: string; autoApprove: boolean })[];
 }
 
 export interface StudioService {
@@ -41,6 +41,7 @@ export interface StudioService {
   createBrand(userId: string, input: CreateBrandInput): Promise<{ t: 'ok'; brand: BrandSummary } | { t: 'exists' } | { t: 'reserved' } | { t: 'limit_reached' }>;
   updateBrand(userId: string, slug: string, input: UpdateBrandInput): Promise<{ t: 'ok'; brand: BrandSummary } | { t: 'not_found' }>;
   setPrimaryBrand(userId: string, slug: string): Promise<{ t: 'ok'; brand: BrandSummary } | { t: 'not_found' }>;
+  setAutoApprove(userId: string, slug: string, enabled: boolean): Promise<{ t: 'ok'; brand: BrandSummary } | { t: 'not_found' }>;
   deleteBrand(userId: string, slug: string): Promise<{ t: 'ok' } | { t: 'not_found' } | { t: 'is_default' }>;
   data(userId: string, brand?: string): Promise<StudioData | 'not_found'>;
   /** Makes a style the default. A video style also becomes the user's style profile for the video editor. */
@@ -258,6 +259,7 @@ export function makeStudioService(deps: { db: Db; storage: ObjectStorage; catalo
       accent: plain(COLOR, row.accent, LOOK_DEFAULTS.accent!),
       avatar: avatarEntry ? await storage.createDownloadUrl(avatarEntry.storage_key, 3600) : null,
       isDefault: row.is_default,
+      autoApprove: row.auto_approve,
       weekCount: weekIds.length,
       postCount: postFolders.size,
       latestWeekLabel: latestStart ? weekLabel(latestStart) : latestWeek ?? null,
@@ -457,6 +459,7 @@ export function makeStudioService(deps: { db: Db; storage: ObjectStorage; catalo
         avatar: avatarFile ? await space.link(`style/assets/${avatarFile}`) : null,
         accent,
         isDefault: row.is_default,
+        autoApprove: row.auto_approve,
       },
       active: {
         carousel: active.carousel,
@@ -578,6 +581,29 @@ export function makeStudioService(deps: { db: Db; storage: ObjectStorage; catalo
       return { t: 'ok', brand: await summarize(updated, files, updated.brand_brief ?? user?.brand_brief ?? null) };
     },
 
+    async setAutoApprove(userId, slug, enabled) {
+      await ensureDefaultBrand(userId);
+      const target = await db.selectFrom('brands').selectAll().where('owner_id', '=', userId).where('slug', '=', slug).executeTakeFirst();
+      if (!target) return { t: 'not_found' };
+      const updated = await db
+        .updateTable('brands')
+        .set({ auto_approve: enabled })
+        .where('id', '=', target.id)
+        .returningAll()
+        .executeTakeFirstOrThrow();
+      const [files, user] = await Promise.all([
+        db
+          .selectFrom('brand_files')
+          .select(['path', 'storage_key'])
+          .where('owner_id', '=', userId)
+          .where('brand_slug', '=', updated.workspace_slug)
+          .where('status', '=', 'ready')
+          .execute(),
+        db.selectFrom('users').select('brand_brief').where('id', '=', userId).executeTakeFirst(),
+      ]);
+      return { t: 'ok', brand: await summarize(updated, files, updated.brand_brief ?? user?.brand_brief ?? null) };
+    },
+
     async deleteBrand(userId, slug) {
       const existing = await db.selectFrom('brands').selectAll().where('owner_id', '=', userId).where('slug', '=', slug).executeTakeFirst();
       if (!existing) return { t: 'not_found' };
@@ -606,7 +632,7 @@ export function makeStudioService(deps: { db: Db; storage: ObjectStorage; catalo
     async projectBrands(userId) {
       const rows = await db
         .selectFrom('brands')
-        .select(['slug', 'workspace_slug', 'display_name', 'handle', 'accent', 'is_default'])
+        .select(['slug', 'workspace_slug', 'display_name', 'handle', 'accent', 'is_default', 'auto_approve'])
         .where('owner_id', '=', userId)
         .orderBy('is_default', 'desc')
         .orderBy('created_at', 'asc')
@@ -632,7 +658,7 @@ export function makeStudioService(deps: { db: Db; storage: ObjectStorage; catalo
       }
 
       const brandByWorkspace = new Map<string, ProjectBrand>();
-      const brands: (ProjectBrand & { handle: string; workspaceSlug: string })[] = await Promise.all(
+      const brands: (ProjectBrand & { handle: string; workspaceSlug: string; autoApprove: boolean })[] = await Promise.all(
         rows.map(async (row) => {
           const avatarKey = avatarKeyByWorkspace.get(row.workspace_slug);
           const info: ProjectBrand = {
@@ -642,7 +668,7 @@ export function makeStudioService(deps: { db: Db; storage: ObjectStorage; catalo
             avatar: avatarKey ? await storage.createDownloadUrl(avatarKey, 3600) : null,
           };
           brandByWorkspace.set(row.workspace_slug, info);
-          return { ...info, handle: row.handle, workspaceSlug: row.workspace_slug };
+          return { ...info, handle: row.handle, workspaceSlug: row.workspace_slug, autoApprove: row.auto_approve };
         }),
       );
 
