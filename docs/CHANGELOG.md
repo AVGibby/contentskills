@@ -2,6 +2,12 @@
 
 All notable local changes to this fork (`AVGibby/contentskills`) on top of `upstream/main` (`9db6bf1`) are recorded here.
 
+## [2026-12-13] — Preserve Queued Jobs Across Restarts (`fix/preserve-queued-on-restart`, `818a536`) — Merged to `main`
+- Updated `packages/local/src/index.ts` so startup only marks interrupted `running` jobs as failed, preserving `queued` jobs in their saved `queue_order` and calling `kickPump()` once listening so queued jobs resume automatically.
+
+## [2026-12-13] — Brand-Initials Prefix Matching (`feat/brand-prefix-match`, `dea77e5`) — Merged to `main`
+- Added shared `resolveProjectBrand` helper (`packages/api/src/services/studio.service.ts`) used by both `project.service.ts` and `job.service.ts` to match unlinked projects by unique 3+ letter brand-initials prefix (e.g. `bsf-*` → Bite-Sized Finance, `wgw-*` → What's Gibby Watching, `pcj-*` → Paws, Claws, & Jaws) while refusing ambiguous acronyms.
+
 ## [2026-12-13] — Brand Avatars on My Videos Cards (`feat/my-videos-card-avatars`, `95a18b5`) — Merged to `main`
 - Added `<BrandAvatar brand={project.brand} size={24} />` beside the title/slug on every card in `packages/web/src/app/(app)/projects/projects.tsx`.
 
