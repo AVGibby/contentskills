@@ -24,6 +24,8 @@ export const BrandSummary = Type.Object({
   accent: Type.String(),
   avatar: Nullable(Type.String()),
   isDefault: Type.Boolean(),
+  /** Whether the user has enabled autonomous agent approval & finish for this brand. */
+  autoApprove: Type.Boolean(),
   weekCount: Type.Integer(),
   postCount: Type.Integer(),
   latestWeekLabel: Nullable(Type.String()),
@@ -102,6 +104,7 @@ export const StudioData = Type.Object({
     avatar: Nullable(Type.String()),
     accent: Type.String(),
     isDefault: Type.Boolean(),
+    autoApprove: Type.Boolean(),
   }),
   active: Type.Object({ carousel: Type.String(), carouselLabel: Type.String(), video: Type.String(), videoLabel: Type.String() }),
   weeks: Type.Array(Type.Object({ id: Type.String(), startDate: Type.String(), label: Type.String(), posts: Type.Array(StudioPost) })),
@@ -191,6 +194,17 @@ export const brand = {
     summary: 'Make this Brand Studio your primary brand',
     tags: ['brand'],
     params: Type.Object({ slug: BrandSlug }),
+    response: BrandSummary,
+  }),
+  setAutoApprove: defineRoute({
+    method: 'POST',
+    path: '/v1/brands/:slug/auto-approve',
+    // Only a signed-in person can grant or revoke autonomous approval for a brand.
+    auth: 'session',
+    summary: 'Allow or disallow this Brand Studio’s agent to auto-approve storyboards and mark videos finished',
+    tags: ['brand'],
+    params: Type.Object({ slug: BrandSlug }),
+    body: Type.Object({ enabled: Type.Boolean() }, { additionalProperties: false }),
     response: BrandSummary,
   }),
   renderCarousel: defineRoute({

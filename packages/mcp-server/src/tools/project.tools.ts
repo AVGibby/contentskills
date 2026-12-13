@@ -136,4 +136,43 @@ const duplicateProject = defineTool({
   },
 });
 
-export const projectTools = [listProjects, createProject, getProject, saveStoryboard, updateProject, duplicateProject, deleteProject];
+const approveProject = defineTool({
+  name: 'contentskills_approve_project',
+  title: 'Approve a storyboard (autonomous brands only)',
+  description:
+    'Approves a project’s storyboard revision so it can be rendered. Only succeeds when the project belongs to a Brand Studio where the user has turned on Autonomous workflow; refused with 403 for every other brand.',
+  input: Type.Object(
+    {
+      name,
+      revision: Type.Optional(Type.Integer({ description: 'Storyboard revision to approve. Omit to approve the project’s current revision.' })),
+    },
+    { additionalProperties: false },
+  ),
+  readOnly: false,
+  run: async (input, context) => {
+    const rev = input.revision ?? unwrap(await context.api.projects.get({ params: { name: input.name } })).revision;
+    const project = unwrap(await context.api.projects.approve({ params: { name: input.name }, body: { revision: rev } }));
+    return report(project, context);
+  },
+});
+
+const finishProject = defineTool({
+  name: 'contentskills_finish_project',
+  title: 'Mark a video finished (autonomous brands only)',
+  description:
+    'Marks a rendered video finished and keeps its final copy as out/final.mp4. Only succeeds when the project belongs to a Brand Studio where the user has turned on Autonomous workflow; refused with 403 for every other brand.',
+  input: Type.Object(
+    {
+      name,
+      file: Type.Optional(Type.String({ description: 'Optional earlier version to keep, such as "out/cut-v1.mp4". Defaults to the current out/cut.mp4.' })),
+    },
+    { additionalProperties: false },
+  ),
+  readOnly: false,
+  run: async (input, { api }) => {
+    const project = unwrap(await api.projects.finish({ params: { name: input.name }, body: input.file ? { file: input.file } : {} }));
+    return { name: project.name, finished: Boolean(project.finishedAt), finishedAt: project.finishedAt };
+  },
+});
+
+export const projectTools = [listProjects, createProject, getProject, saveStoryboard, approveProject, finishProject, updateProject, duplicateProject, deleteProject];

@@ -67,6 +67,17 @@ export function brandRoutes(app: FastifyInstance, options: { brand: BrandService
     }
   });
 
+  route(app, ApiSpec.brand.setAutoApprove, async ({ user, params, body }) => {
+    await users.ensure(user);
+    const result = await studio.setAutoApprove(user.userId, params.slug, body.enabled);
+    switch (result.t) {
+      case 'ok':
+        return result.brand;
+      case 'not_found':
+        throw noBrand(params.slug);
+    }
+  });
+
   route(app, ApiSpec.brand.studioData, async ({ user, query }) => {
     await users.ensure(user);
     const data = await studio.data(user.userId, query.brand);

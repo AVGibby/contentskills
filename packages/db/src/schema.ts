@@ -184,6 +184,7 @@ export interface BrandsTable {
   accent: Generated<string>;
   brand_brief: string | null;
   is_default: Generated<boolean>;
+  auto_approve: Generated<boolean>;
   created_at: Timestamp;
   updated_at: Timestamp;
 }

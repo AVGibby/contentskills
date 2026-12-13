@@ -1,7 +1,7 @@
 'use client';
 
 import type { BrandSummary, ProjectSummary } from '@contentskills/api-schema';
-import { ActionIcon, Button, Card, Code, Group, Menu, Modal, SimpleGrid, Skeleton, Stack, Text, Textarea, TextInput, Title } from '@mantine/core';
+import { ActionIcon, Button, Card, Code, Group, Menu, Modal, SimpleGrid, Skeleton, Stack, Switch, Text, Textarea, TextInput, Title } from '@mantine/core';
 import { useDisclosure } from '@mantine/hooks';
 import { notifications } from '@mantine/notifications';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -89,12 +89,16 @@ function BrandCard({
   attention,
   onSetPrimary,
   settingPrimary,
+  onToggleAutoApprove,
+  togglingAutoApprove,
   onDelete,
 }: {
   brand: BrandSummary;
   attention: BrandAttention;
   onSetPrimary: (slug: string) => void;
   settingPrimary: boolean;
+  onToggleAutoApprove: (brand: BrandSummary, next: boolean) => void;
+  togglingAutoApprove: boolean;
   onDelete: (slug: string) => void;
 }) {
   const initials = brand.displayName
@@ -138,6 +142,11 @@ function BrandCard({
               {brand.isDefault && (
                 <span className="cs-pill" data-tone="ok">
                   Primary
+                </span>
+              )}
+              {brand.autoApprove && (
+                <span className="cs-pill" data-tone="run" title="This brand’s agent can approve storyboards and mark videos finished autonomously">
+                  Auto-approve
                 </span>
               )}
             </Group>
@@ -258,9 +267,18 @@ function BrandCard({
       </Group>
 
       <Group justify="space-between" align="center" mt="auto" pt={6} style={{ borderTop: '1px solid var(--cs-line)' }}>
-        <Text size="xs" c="dimmed">
-          /studio/{brand.slug}
-        </Text>
+        <Switch
+          size="xs"
+          label="Auto-approve"
+          checked={brand.autoApprove}
+          disabled={togglingAutoApprove}
+          onChange={(event) => onToggleAutoApprove(brand, event.currentTarget.checked)}
+          title={
+            brand.autoApprove
+              ? 'Agent can approve storyboards and mark videos finished for this brand'
+              : 'Require your manual approval in the web app (default)'
+          }
+        />
         <Button component={Link} href={`/studio/${brand.slug}`} size="compact-sm" variant="default">
           Open studio →
         </Button>
@@ -285,6 +303,7 @@ export function BrandsList() {
   const [accent, setAccent] = useState(ACCENT_PRESETS[1]!);
   const [deleteTarget, setDeleteTarget] = useState<BrandSummary | null>(null);
   const [deleteConfirmText, setDeleteConfirmText] = useState('');
+  const [autoApproveConfirm, setAutoApproveConfirm] = useState<BrandSummary | null>(null);
 
   const closeDeleteModal = () => {
     setDeleteTarget(null);
@@ -339,6 +358,22 @@ export function BrandsList() {
       notifications.show({ message: 'Brand Studio deleted.' });
       closeDeleteModal();
       await queryClient.invalidateQueries({ queryKey: brandKeys.list });
+    },
+    onError: (error) => notifications.show({ color: 'red', message: error.message }),
+  });
+
+  const setAutoApprove = useMutation({
+    mutationFn: ({ slug: brandSlug, enabled }: { slug: string; enabled: boolean }) =>
+      unwrap(api.brand.setAutoApprove({ params: { slug: brandSlug }, body: { enabled } })),
+    onSuccess: async (updated) => {
+      setAutoApproveConfirm(null);
+      notifications.show({
+        message: updated.autoApprove
+          ? `Auto-approve enabled for ${updated.displayName}. Its agent can now approve storyboards and mark videos finished.`
+          : `Auto-approve disabled for ${updated.displayName}. Manual approval is required again.`,
+      });
+      await queryClient.invalidateQueries({ queryKey: brandKeys.list });
+      await queryClient.invalidateQueries({ queryKey: brandKeys.studio(updated.slug) });
     },
     onError: (error) => notifications.show({ color: 'red', message: error.message }),
   });
@@ -431,6 +466,11 @@ export function BrandsList() {
               attention={attentionByBrand.get(brand.slug) ?? EMPTY_ATTENTION}
               onSetPrimary={(brandSlug) => setPrimary.mutate(brandSlug)}
               settingPrimary={setPrimary.isPending && setPrimary.variables === brand.slug}
+              onToggleAutoApprove={(target, next) => {
+                if (next) setAutoApproveConfirm(target);
+                else setAutoApprove.mutate({ slug: target.slug, enabled: false });
+              }}
+              togglingAutoApprove={setAutoApprove.isPending && setAutoApprove.variables?.slug === brand.slug}
               onDelete={() => {
                 setDeleteTarget(brand);
                 setDeleteConfirmText('');
@@ -505,6 +545,35 @@ export function BrandsList() {
             </Group>
           </Stack>
         </form>
+      </Modal>
+
+      <Modal
+        opened={Boolean(autoApproveConfirm)}
+        onClose={() => setAutoApproveConfirm(null)}
+        title={autoApproveConfirm ? `Enable auto-approve for ${autoApproveConfirm.displayName}?` : 'Enable auto-approve'}
+        centered
+      >
+        {autoApproveConfirm && (
+          <Stack gap="sm">
+            <Text size="sm" c="dimmed">
+              This lets <strong>{autoApproveConfirm.displayName}</strong>’s agent approve storyboards and mark rendered videos finished automatically without waiting for your manual sign-off.
+            </Text>
+            <Text size="sm" c="dimmed">
+              Only <strong>{autoApproveConfirm.displayName}</strong> is affected — all other brands remain strictly human-approved. You can turn this off at any time.
+            </Text>
+            <Group justify="flex-end" mt="xs">
+              <Button variant="default" onClick={() => setAutoApproveConfirm(null)} disabled={setAutoApprove.isPending}>
+                Cancel
+              </Button>
+              <Button
+                loading={setAutoApprove.isPending}
+                onClick={() => setAutoApprove.mutate({ slug: autoApproveConfirm.slug, enabled: true })}
+              >
+                Enable auto-approve
+              </Button>
+            </Group>
+          </Stack>
+        )}
       </Modal>
 
       <Modal

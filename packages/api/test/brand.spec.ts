@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import faceless from '../../engine/test/fixtures/faceless-ai-voice.storyboard.json' with { type: 'json' };
 import { sign, startHarness, USER_A, USER_B, type Harness } from './harness';
 
 const keyOf = (url: string) => url.replace('memory://upload/', '');
@@ -258,8 +259,55 @@ describe('the Brand Studio', () => {
     if (!keyRes.ok) throw new Error(keyRes.error.message);
     h.as(keyRes.data.key);
     expect((await h.api.brand.deleteBrand({ params: { slug: 'acme-studio' } })).status).toBe(403);
+    expect((await h.api.brand.setAutoApprove({ params: { slug: 'acme-studio' }, body: { enabled: true } })).status).toBe(403);
     h.as(await sign(USER_A));
     expect(await h.api.brand.deleteBrand({ params: { slug: 'acme-studio' } })).toMatchObject({ ok: true, data: { deleted: true } });
     expect((await h.api.brand.studioData({ query: { brand: 'acme-studio' } })).status).toBe(404);
+  });
+
+  it('scopes agent auto-approve and finish strictly to brands with autoApprove enabled by the user', async () => {
+    await h.api.brand.createBrand({ body: { slug: 'auto-brand', displayName: 'Auto Brand', handle: '@autobrand' } });
+    await h.api.brand.createBrand({ body: { slug: 'manual-brand', displayName: 'Manual Brand', handle: '@manualbrand' } });
+
+    const validStoryboard = faceless as Record<string, unknown>;
+    await h.api.projects.create({ body: { name: 'auto-proj', storyboard: { ...validStoryboard, brand: 'auto-brand' }, source: 'mcp' } });
+    await h.api.projects.create({ body: { name: 'manual-proj', storyboard: { ...validStoryboard, brand: 'manual-brand' }, source: 'mcp' } });
+
+    const keyRes = await h.api.apiKeys.create({ body: { name: 'brand-agent' } });
+    if (!keyRes.ok) throw new Error(keyRes.error.message);
+
+    // By default, autoApprove is false: agent cannot toggle it or approve either project.
+    h.as(keyRes.data.key);
+    expect((await h.api.brand.setAutoApprove({ params: { slug: 'auto-brand' }, body: { enabled: true } })).status).toBe(403);
+    expect((await h.api.projects.approve({ params: { name: 'auto-proj' }, body: { revision: 1 } })).status).toBe(403);
+    expect((await h.api.projects.approve({ params: { name: 'manual-proj' }, body: { revision: 1 } })).status).toBe(403);
+
+    // Second user gets 404 on setAutoApprove.
+    h.as(await sign(USER_B));
+    expect((await h.api.brand.setAutoApprove({ params: { slug: 'auto-brand' }, body: { enabled: true } })).status).toBe(404);
+
+    // Human user enables autoApprove ONLY on auto-brand.
+    h.as(await sign(USER_A));
+    expect(await h.api.brand.setAutoApprove({ params: { slug: 'auto-brand' }, body: { enabled: true } })).toMatchObject({
+      ok: true,
+      data: { slug: 'auto-brand', autoApprove: true },
+    });
+
+    // Agent can now approve auto-proj, while manual-proj is STILL refused with 403.
+    h.as(keyRes.data.key);
+    expect(await h.api.projects.approve({ params: { name: 'auto-proj' }, body: { revision: 1 } })).toMatchObject({
+      ok: true,
+      data: { approval: { state: 'approved', approved: true } },
+    });
+    expect((await h.api.projects.approve({ params: { name: 'manual-proj' }, body: { revision: 1 } })).status).toBe(403);
+
+    // Turning autoApprove off revokes agent access again.
+    h.as(await sign(USER_A));
+    expect(await h.api.brand.setAutoApprove({ params: { slug: 'auto-brand' }, body: { enabled: false } })).toMatchObject({
+      ok: true,
+      data: { slug: 'auto-brand', autoApprove: false },
+    });
+    h.as(keyRes.data.key);
+    expect((await h.api.projects.finish({ params: { name: 'auto-proj' }, body: {} })).status).toBe(403);
   });
 });
