@@ -2,6 +2,9 @@
 
 All notable local changes to this fork (`AVGibby/contentskills`) on top of `upstream/main` (`9db6bf1`) are recorded here.
 
+## [2026-12-13] — Stable Video Playback Across Background Polling (`fix/stable-video-playback`, `4e731f7`) — Merged to `main`
+- Added `useStableMediaUrl` (`packages/web/src/lib/stable-media-url.ts`) and wired it into `<video>` players in Brand Studio (`studio.tsx`), Project Review (`review-mode.tsx`), and Renders (`renders.tsx`) so 15-second background query refetches minting fresh `?expires=...&signature=...` URLs no longer reload and pause videos mid-playback.
+
 ## [2026-12-13] — Render Queue Pause & Resume (`feat/queue-pause`, `16a602e`) — Merged to `main`
 - Added `POST /v1/queue/pause` (`after_current` / `stop_current`) and `POST /v1/queue/resume` (`packages/api-schema/src/modules/jobs.ts`, `packages/api/src/services/job.service.ts`, `packages/api/src/routes/job.routes.ts`, `packages/local/src/index.ts`), plus `paused` state on `GET /v1/queue`.
 - Added **Pause after current job**, **Pause & stop current job** (with confirmation), **Resume queue**, and paused banner on `/queue` (`packages/web/src/app/(app)/queue/queue-view.tsx`) and a `⏸` indicator beside the sidebar queue count (`packages/web/src/components/shell.tsx`).

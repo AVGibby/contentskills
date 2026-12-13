@@ -27,6 +27,7 @@ All 5 branches from the Dec 9 work have been merged into `main`, verified (`type
 16. `feat/active-edit-card-spinner` (`f7127d6`) — Added live `.cs-card-spin` active-job spinners on **My videos** card bottom-right corners (`projects.tsx`), left sidebar `MY VIDEOS` row top-right corners (`shell.tsx`), and **Brand Studios** card top-right corners beside `⋯` (`brands-list.tsx`), plus inline spinners in `rendering` / `working` pills (`studio.tsx`, `brands-list.tsx`).
 17. `feat/brand-auto-approve` (`c77c0ae`) — Added `brands.auto_approve` migration, human-only `POST /v1/brands/:slug/auto-approve` toggle + UI switch on `/studio`, scoped `approve` / `finish` enforcement (403 for all non-autonomous brands), and MCP tools `contentskills_approve_project` / `contentskills_finish_project`.
 18. `feat/queue-pause` (`16a602e`) — Added `POST /v1/queue/pause` (`after_current` & `stop_current`), `POST /v1/queue/resume`, worker pause gating in `packages/local`, and Pause/Resume controls + sidebar `⏸` indicator on `/queue`.
+19. `fix/stable-video-playback` (`4e731f7`) — Added `useStableMediaUrl` (`packages/web/src/lib/stable-media-url.ts`) to prevent 15s signed-URL signature churn from reloading and pausing `<video>` playback in Brand Studio, Project Review, and Renders.
 
 ### Backup & Worktree State
 - Safety backup branches preserved on `origin`:
