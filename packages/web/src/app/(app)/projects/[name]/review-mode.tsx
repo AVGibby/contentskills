@@ -11,6 +11,7 @@ import { clock } from '@/lib/clock';
 import { projectKeys } from '@/lib/queries/projects';
 import { setReviewFocus } from '@/lib/review-focus';
 import { saveLink } from '@/lib/save-link';
+import { useStableMediaUrl } from '@/lib/stable-media-url';
 import { Edits, shotName } from './edits';
 import { marksQuery } from './notes';
 import { jobWords, useJobs } from './use-jobs';
@@ -179,6 +180,7 @@ export function ReviewMode({ project }: { project: Project }) {
   };
 
   // While the editor is open the page gives it the room, and the page's "more" menu carries what is rarely needed.
+  const stableSourceUrl = useStableMediaUrl(source?.url, source ? `${source.path}:${source.bytes ?? ''}` : '');
   const downloadName = `${(project.title ?? project.name).replace(/[^\w .-]+/g, '').trim() || project.name}.mp4`;
   useLayoutEffect(() => {
     setReviewFocus({ download: source?.url ? { url: source.url, name: downloadName } : null, sheet: sheet?.url ?? null });
@@ -414,11 +416,11 @@ export function ReviewMode({ project }: { project: Project }) {
           <div className="cs-phone">
             {files.isPending ? (
               <Skeleton h="100%" />
-            ) : source?.url ? (
+            ) : stableSourceUrl && source ? (
               <video
                 ref={video}
                 key={source.path}
-                src={source.url}
+                src={stableSourceUrl}
                 crossOrigin="anonymous"
                 playsInline
                 muted={muted}

@@ -14,6 +14,7 @@ import { api, unwrap } from '@/lib/api';
 import { handToAgent } from '@/lib/hand-to-agent';
 import { brandKeys, brandsQuery, studioQuery } from '@/lib/queries/brand';
 import { projectsQuery } from '@/lib/queries/projects';
+import { useStableMediaUrl } from '@/lib/stable-media-url';
 import { videoState, type VideoState } from '@/lib/video-state';
 
 type Tab = 'week' | 'carousels' | 'videos';
@@ -156,6 +157,7 @@ function WeekBoard({ data, onTab }: { data: StudioData; onTab: (tab: Tab) => voi
   const [folder, setFolder] = useState<string | null>(null);
   const week: Week | undefined = weeks.find((entry) => entry.id === weekId) ?? weeks[0];
   const post: Post | undefined = week?.posts.find((entry) => entry.folder === folder) ?? week?.posts[0];
+  const stableVideoUrl = useStableMediaUrl(post?.video);
 
   if (!week) {
     return (
@@ -268,9 +270,9 @@ function WeekBoard({ data, onTab }: { data: StudioData; onTab: (tab: Tab) => voi
                       </Anchor>
                     </Text>
                   </>
-                ) : post.video ? (
+                ) : stableVideoUrl ? (
                   <>
-                    <video src={post.video} controls playsInline preload="metadata" className="cs-clip" aria-label={post.title} />
+                    <video src={stableVideoUrl} controls playsInline preload="metadata" className="cs-clip" aria-label={post.title} />
                     {post.project && (
                       <Group gap="xs" justify="center">
                         <Button component={Link} href={`/projects/${post.project}?tab=storyboard`} size="compact-sm" variant="default">

@@ -2,6 +2,7 @@
 
 import { when } from '@/lib/clock';
 import { saveLink } from '@/lib/save-link';
+import { useStableMediaUrl } from '@/lib/stable-media-url';
 import type { Job, JobKind, Project } from '@contentskills/api-schema';
 import { Alert, Anchor, Badge, Button, Card, Code, Group, Loader, ScrollArea, SimpleGrid, Skeleton, Stack, Text, Tooltip } from '@mantine/core';
 import { notifications } from '@mantine/notifications';
@@ -70,13 +71,14 @@ function Running({ job }: { job: Job }) {
 
 function Outputs({ job }: { job: Job }) {
   const video = job.outputs.find((file) => file.path === 'out/cut.mp4');
+  const stableVideoUrl = useStableMediaUrl(video?.url, video ? `${video.id}:${video.bytes ?? ''}` : '');
   const sheet = job.outputs.find((file) => file.path === 'out/qa.png');
   const pictures = job.outputs.filter((file) => file.contentType?.startsWith('image/') && file.path !== 'out/qa.png' && file.url);
   return (
     <Stack gap="sm">
-      {video?.url && (
+      {stableVideoUrl && video?.url && (
         <Group align="flex-start" gap="lg">
-          <video src={video.url} controls playsInline preload="metadata" aria-label="The finished video" style={{ width: 'min(320px, 100%)', aspectRatio: '9 / 16', background: 'var(--cs-media)', borderRadius: 10, border: '1px solid var(--cs-line)' }} />
+          <video src={stableVideoUrl} controls playsInline preload="metadata" aria-label="The finished video" style={{ width: 'min(320px, 100%)', aspectRatio: '9 / 16', background: 'var(--cs-media)', borderRadius: 10, border: '1px solid var(--cs-line)' }} />
           <Stack gap="xs">
             <Anchor href={saveLink(video.url, 'video.mp4')} download="video.mp4">
               Download the video
