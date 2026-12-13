@@ -2,6 +2,15 @@
 
 All notable local changes to this fork (`AVGibby/contentskills`) on top of `upstream/main` (`9db6bf1`) are recorded here.
 
+## [2026-12-13] — Render Queue Pause & Resume (`feat/queue-pause`, `16a602e`) — Merged to `main`
+- Added `POST /v1/queue/pause` (`after_current` / `stop_current`) and `POST /v1/queue/resume` (`packages/api-schema/src/modules/jobs.ts`, `packages/api/src/services/job.service.ts`, `packages/api/src/routes/job.routes.ts`, `packages/local/src/index.ts`), plus `paused` state on `GET /v1/queue`.
+- Added **Pause after current job**, **Pause & stop current job** (with confirmation), **Resume queue**, and paused banner on `/queue` (`packages/web/src/app/(app)/queue/queue-view.tsx`) and a `⏸` indicator beside the sidebar queue count (`packages/web/src/components/shell.tsx`).
+
+## [2026-12-13] — Per-Brand Auto-Approve Toggle & Scoped Agent Approval (`feat/brand-auto-approve`, `c77c0ae`) — Merged to `main`
+- Added `brands.auto_approve` (`boolean not null default false`) migration (`supabase/migrations/20261213000000_brand_auto_approve.sql`) and human-only `POST /v1/brands/:slug/auto-approve` (`auth: 'session'`).
+- Scoped `POST /v1/projects/:name/approval` and `POST /v1/projects/:name/final` so non-session callers (API keys / MCP agents) succeed only on projects linked to a brand with `auto_approve = true` (returning `403 session_required` for every other brand).
+- Added scoped MCP tools `contentskills_approve_project` and `contentskills_finish_project` (`packages/mcp-server/src/tools/project.tools.ts`) and an **Auto-approve** toggle switch (with confirmation modal) + badge on `/studio` brand cards (`packages/web/src/app/(app)/studio/brands-list.tsx`).
+
 ## [2026-12-12] — Live Active-Edit Spinners on Cards (`feat/active-edit-card-spinner`, `f7127d6`) — Merged to `main`
 - Added `.cs-card-spin` live active-job spinners in `packages/web/src/app/globals.css`, **My videos** card bottom-right corners (`projects.tsx`), left sidebar `MY VIDEOS` row top-right corners (`shell.tsx`), and **Brand Studios** card top-right corners beside `⋯` (`brands-list.tsx`), plus inline spinners in `rendering` / `working` pills (`studio.tsx`, `brands-list.tsx`).
 

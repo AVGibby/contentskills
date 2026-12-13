@@ -1,6 +1,6 @@
 # ContentSkills Code Chat Notes
 
-Last updated: 2026-12-10  
+Last updated: 2026-12-13  
 Repo: `D:\Dev\contentskills` · Remote `origin`: `https://AVGibby@github.com/AVGibby/contentskills.git` · `upstream`: `https://github.com/blotato/contentskills`
 
 ---
@@ -25,6 +25,8 @@ All 5 branches from the Dec 9 work have been merged into `main`, verified (`type
 14. `feat/project-back-links` (`faeb718`) — Added back-navigation links (`← <Brand Name> Studio · Brand Studios · My videos` in Storyboard & Details modes, and `← <Avatar> <Brand Name>` in Review mode) in `packages/web/src/app/(app)/projects/[name]/project-view.tsx`.
 15. `feat/studio-scrollable-post-list` (`7dc03d6`) — Made the existing left post-card column on Brand Studio's Weekly Board a dedicated scrollable pane (`.cs-board-list`) with the preview pinned beside it (`.cs-board-preview`) in `packages/web/src/app/globals.css` and `studio.tsx`.
 16. `feat/active-edit-card-spinner` (`f7127d6`) — Added live `.cs-card-spin` active-job spinners on **My videos** card bottom-right corners (`projects.tsx`), left sidebar `MY VIDEOS` row top-right corners (`shell.tsx`), and **Brand Studios** card top-right corners beside `⋯` (`brands-list.tsx`), plus inline spinners in `rendering` / `working` pills (`studio.tsx`, `brands-list.tsx`).
+17. `feat/brand-auto-approve` (`c77c0ae`) — Added `brands.auto_approve` migration, human-only `POST /v1/brands/:slug/auto-approve` toggle + UI switch on `/studio`, scoped `approve` / `finish` enforcement (403 for all non-autonomous brands), and MCP tools `contentskills_approve_project` / `contentskills_finish_project`.
+18. `feat/queue-pause` (`16a602e`) — Added `POST /v1/queue/pause` (`after_current` & `stop_current`), `POST /v1/queue/resume`, worker pause gating in `packages/local`, and Pause/Resume controls + sidebar `⏸` indicator on `/queue`.
 
 ### Backup & Worktree State
 - Safety backup branches preserved on `origin`:
