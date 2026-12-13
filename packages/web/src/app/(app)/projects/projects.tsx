@@ -5,6 +5,7 @@ import { Anchor, Button, Card, Group, SimpleGrid, Skeleton, Stack, Text, Title }
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 import Link from 'next/link';
+import { BrandAvatar } from '@/components/brand-avatar';
 import { LoadError } from '@/components/query-state';
 import { projectsQuery } from '@/lib/queries/projects';
 import { ago, videoState, type VideoState } from '@/lib/video-state';
@@ -113,14 +114,23 @@ export function Projects() {
                 )}
               </div>
               <Stack gap="xs" p="md" style={{ flex: 1 }}>
-                <Text fw={650} lineClamp={2}>
-                  {project.title ?? project.name}
-                </Text>
-                {project.title && (
-                  <Text size="xs" c="dimmed" mt={-6} truncate>
-                    {project.name}
-                  </Text>
-                )}
+                <Group gap="xs" align="flex-start" wrap="nowrap">
+                  {project.brand && (
+                    <span style={{ flex: 'none', paddingTop: 2 }}>
+                      <BrandAvatar brand={project.brand} size={24} />
+                    </span>
+                  )}
+                  <div style={{ minWidth: 0, flex: 1 }}>
+                    <Text fw={650} lineClamp={2}>
+                      {project.title ?? project.name}
+                    </Text>
+                    {project.title && (
+                      <Text size="xs" c="dimmed" mt={2} truncate>
+                        {project.name}
+                      </Text>
+                    )}
+                  </div>
+                </Group>
                 <Group gap="xs">
                   <span className="cs-pill" data-tone={TONE[status.state]}>
                     {status.label}
