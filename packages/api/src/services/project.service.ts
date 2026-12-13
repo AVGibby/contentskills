@@ -2,7 +2,7 @@ import type { Approval, CheckResult, Project, ProjectBrand, ProjectSummary } fro
 import { checkProject, outlineOf, type ThemeLookup } from '@contentskills/engine';
 import type { CatalogIndex } from '@contentskills/library';
 import type { ProjectActivity, JsonObject, ProjectRecord, ProjectStore } from './project-store';
-import type { ProjectBrandLookup } from './studio.service';
+import { resolveProjectBrand, type ProjectBrandLookup } from './studio.service';
 
 export const MAX_PROJECTS = 500;
 
@@ -82,30 +82,8 @@ const summaryOf = (
   updatedAt: record.updatedAt,
 });
 
-const escapeRegExp = (value: string) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-
-const brandOf = (record: ProjectRecord, lookup: ProjectBrandLookup | undefined): ProjectBrand | null => {
-  if (!lookup) return null;
-  const linked = lookup.byProject.get(record.name);
-  if (linked) return linked;
-  const explicit = text(record.storyboard.brand)?.toLowerCase();
-  if (explicit) {
-    const match = lookup.brands.find((entry) => entry.slug === explicit);
-    if (match) return { slug: match.slug, displayName: match.displayName, accent: match.accent, avatar: match.avatar };
-  }
-  if (lookup.brands.length === 0) return null;
-  const haystack = `${record.name}\n${JSON.stringify(record.storyboard)}`.toLowerCase();
-  for (const entry of lookup.brands) {
-    const handle = entry.handle.trim().replace(/^@+/, '').toLowerCase();
-    if (handle.length >= 3 && new RegExp(`@${escapeRegExp(handle)}(?:[^a-z0-9_]|$)`, 'i').test(haystack)) {
-      return { slug: entry.slug, displayName: entry.displayName, accent: entry.accent, avatar: entry.avatar };
-    }
-    if (entry.slug.length >= 4 && new RegExp(`(?:^|[^a-z0-9])${escapeRegExp(entry.slug)}(?:$|[^a-z0-9])`, 'i').test(haystack)) {
-      return { slug: entry.slug, displayName: entry.displayName, accent: entry.accent, avatar: entry.avatar };
-    }
-  }
-  return null;
-};
+const brandOf = (record: ProjectRecord, lookup: ProjectBrandLookup | undefined): ProjectBrand | null =>
+  resolveProjectBrand(record.name, record.storyboard, lookup);
 
 export function makeProjectService(deps: {
   store: ProjectStore;
