@@ -30,6 +30,7 @@ import {effectsPython} from './tools.mjs';
 import {houseLufs, settings} from './settings.mjs';
 import {lockRender} from './lock.mjs';
 import {buildAss, captionWindows, fontsDirFor, inWindows, mergeWindows, resolveLook} from './captions-simple.mjs';
+import {appendBsfDisclaimer} from './bsf-disclaimer.mjs';
 
 const args = process.argv.slice(2), valued = ['--scale', '--from', '--to', '--frames-dir', '--out', '--captions'];
 const value = name => args.includes(name) ? args[args.indexOf(name) + 1] : undefined;
@@ -238,6 +239,9 @@ try {
     }
     guardOut();      // re-check at the rename: the first check ran before the render, and a path can be re-linked while it runs
     renameSync(final, output);
+    if (!value('--from') && !value('--to')) {
+      await appendBsfDisclaimer({project, storyboard, videoPath: output, rootDir: root});
+    }
     console.log(`Wrote ${output} · ${(count / fps).toFixed(1)}s · total ${since(t0)}`);
   } finally {
     // The temp folder goes away on EVERY exit past its creation — success, a failed composite, a failed

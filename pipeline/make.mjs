@@ -14,6 +14,7 @@ import {combine, options} from './combine.mjs';
 import {qa} from './qa.mjs';
 import {requireApproval} from './approve.mjs';
 import {lockRender} from './lock.mjs';
+import {appendBsfDisclaimer} from './bsf-disclaimer.mjs';
 
 try {
   const {project, ...rest} = options(process.argv.slice(2));
@@ -46,6 +47,9 @@ try {
   if (!readStoryboard(project).footage) step('Narrate', 'voice.mjs');      // footage brings its own voice
   console.log(`\n— ${rest.section ? 'Section preview' : 'Combine'}`);
   const result = await combine(project, {...rest, all: true});
+  if (!rest.section) {
+    await appendBsfDisclaimer({project, storyboard: readStoryboard(project), videoPath: join(root, 'projects', project, 'out', 'cut.mp4'), rootDir: root});
+  }
   if (!rest.section) console.log(result.unreviewed.length
     ? `\nDone, with ${result.unreviewed.length} shot(s) not reviewed yet (showing a first candidate): ${result.unreviewed.join(', ')}.\nReview them (npm run stills ${project}) and run this again.`
     : '\nDone. Every shot uses a reviewed, usable piece.');
