@@ -33,7 +33,7 @@ test('settings/bsf-disclaimers.json defines all 11 channels with distinct zh and
     'General education only. Not financial, tax or legal advice. We are not lawyers or licensed financial professionals. Investing involves risk. Check your own situation.',
   );
   assert.notEqual(table.channels.zh.text, table.channels['zh-TW'].text, 'zh (Simplified) and zh-TW (Traditional) must differ');
-  assert.equal(table.channels['zh-TW'].handle, '@bite-sized-finance-tw');
+  assert.equal(table.channels['zh-TW'].handle, '@BiteSizedFinanceTW');
   assert.equal(table.channels.ar.rtl, true);
 });
 
