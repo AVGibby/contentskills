@@ -2,6 +2,11 @@
 
 All notable local changes to this fork (`AVGibby/contentskills`) on top of `upstream/main` (`9db6bf1`) are recorded here.
 
+## [2026-12-14] — Long-Render Stability & 3-Hour Timeout (`fix/long-render-stability`, `dae1bbd`) — Merged to `main`
+- Raised default `JOB_TIMEOUT_MINUTES` from `45` to `180` (3 hours) in `packages/local/src/index.ts` and `packages/worker-render/src/index.ts` so long 2–3+ minute talking-head renders finish in one run.
+- Staggered headless Chrome worker startup in `pipeline/combine.mjs` (`drawFrames`) so all workers finish `Page.navigate` / WebGL initialization before any worker starts heavy SwiftShader rendering.
+- Added up to 3 automatic attempts in `pipeline/browser.mjs` (`openDraft`) on transient Chrome startup/connect/`Page.navigate` timeouts.
+
 ## [2026-12-13] — Preserve Queued Jobs Across Restarts (`fix/preserve-queued-on-restart`, `818a536`) — Merged to `main`
 - Updated `packages/local/src/index.ts` so startup only marks interrupted `running` jobs as failed, preserving `queued` jobs in their saved `queue_order` and calling `kickPump()` once listening so queued jobs resume automatically.
 

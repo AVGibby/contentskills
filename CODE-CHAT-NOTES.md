@@ -32,6 +32,7 @@ All 5 branches from the Dec 9 work have been merged into `main`, verified (`type
 21. `feat/my-videos-card-avatars` (`95a18b5`) — Added `<BrandAvatar brand={project.brand} size={24} />` beside the title/slug on every card in `packages/web/src/app/(app)/projects/projects.tsx`.
 22. `feat/brand-prefix-match` (`dea77e5`) — Added shared `resolveProjectBrand` helper (`studio.service.ts`, wired into `project.service.ts` and `job.service.ts`) to match unlinked projects by unique 3+ letter brand-initials prefix (`bsf-*`, `wgw-*`, `pcj-*`, `gfa-*`) while refusing ambiguous acronyms.
 23. `fix/preserve-queued-on-restart` (`818a536`) — Updated `packages/local/src/index.ts` so restarts only fail interrupted `running` jobs and preserve + automatically resume `queued` jobs on startup.
+24. `fix/long-render-stability` (`dae1bbd`) — Raised default `JOB_TIMEOUT_MINUTES` to `180` (3 hours), staggered Chrome worker startup before drawing in `pipeline/combine.mjs`, and added automatic 3-attempt retry on transient Chrome connect/`Page.navigate` failures in `pipeline/browser.mjs`.
 
 ### Backup & Worktree State
 - Safety backup branches preserved on `origin`:
