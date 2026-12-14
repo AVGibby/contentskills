@@ -2,6 +2,12 @@
 
 All notable local changes to this fork (`AVGibby/contentskills`) on top of `upstream/main` (`9db6bf1`) are recorded here.
 
+## [2026-12-14] — Native Post-Render Auto-Approve & Audit Log (`feat/native-auto-approve`, `b2a3e6d`, REQ-001) — Merged to `main`
+- Added `projects.approved_by` and append-only `approval_log` migration (`supabase/migrations/20261214000000_auto_approval_log.sql`).
+- Allowed valid storyboards (0 problems, 0 open notes) of `auto_approve = true` brands to start `make` without a manual approval or bot `approve_project` step (`packages/api/src/services/job.service.ts`).
+- Added post-render quality gate (`packages/worker-render/src/auto-approve.ts`, `run-job.ts`): verifies `out/cut.mp4` + 0 QA `FAIL`s (Bite-Sized Finance & all auto-approve brands) and integrated loudness `> -20 LUFS` (Ape Chill Music), auto-approving as `approver = 'system'` and logging to `approval_log` on pass, or keeping failed videos unapproved and flagged.
+- Updated `summarizeBrandAttention` (`packages/web/src/app/(app)/studio/brands-list.tsx`) to respect `brand.autoApprove` so auto-approve brands don't show manual `"needs approval"` flags while failed renders/checks remain flagged.
+
 ## [2026-12-14] — Long-Render Stability & 3-Hour Timeout (`fix/long-render-stability`, `dae1bbd`) — Merged to `main`
 - Raised default `JOB_TIMEOUT_MINUTES` from `45` to `180` (3 hours) in `packages/local/src/index.ts` and `packages/worker-render/src/index.ts` so long 2–3+ minute talking-head renders finish in one run.
 - Staggered headless Chrome worker startup in `pipeline/combine.mjs` (`drawFrames`) so all workers finish `Page.navigate` / WebGL initialization before any worker starts heavy SwiftShader rendering.

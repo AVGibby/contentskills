@@ -33,6 +33,7 @@ All 5 branches from the Dec 9 work have been merged into `main`, verified (`type
 22. `feat/brand-prefix-match` (`dea77e5`) — Added shared `resolveProjectBrand` helper (`studio.service.ts`, wired into `project.service.ts` and `job.service.ts`) to match unlinked projects by unique 3+ letter brand-initials prefix (`bsf-*`, `wgw-*`, `pcj-*`, `gfa-*`) while refusing ambiguous acronyms.
 23. `fix/preserve-queued-on-restart` (`818a536`) — Updated `packages/local/src/index.ts` so restarts only fail interrupted `running` jobs and preserve + automatically resume `queued` jobs on startup.
 24. `fix/long-render-stability` (`dae1bbd`) — Raised default `JOB_TIMEOUT_MINUTES` to `180` (3 hours), staggered Chrome worker startup before drawing in `pipeline/combine.mjs`, and added automatic 3-attempt retry on transient Chrome connect/`Page.navigate` failures in `pipeline/browser.mjs`.
+25. `feat/native-auto-approve` (`b2a3e6d`, REQ-001) — Added `projects.approved_by` + `approval_log` migration, zero-bot-step `make` start for `auto_approve = true` brands, post-render quality gate (`0` QA FAILs + `> -20 LUFS` for Ape Chill Music) recording `approver = 'system'`, and `autoApprove`-aware `summarizeBrandAttention` on `/studio`.
 
 ### Backup & Worktree State
 - Safety backup branches preserved on `origin`:
