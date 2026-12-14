@@ -197,8 +197,18 @@ export function makeJobService(deps: {
         if (input.mode === 'run' && !(input.from !== undefined && input.to !== undefined && input.to > input.from && input.to - input.from <= 20)) return missing('A run of frames needs "from" and "to" in seconds, at most 20 seconds apart.');
         return valid();
       case 'make': {
-        // The final video is only made from a storyboard the user approved.
-        const refused = valid() ?? (project.approval.approved ? null : ({ t: 'approval_required' } as const));
+        // The final video is normally only made from a storyboard the user approved.
+        // For a brand with native auto-approve enabled by the user, a valid storyboard with no open notes
+        // may start rendering directly; the worker then runs the brand's quality checks and records
+        // system approval only if every check passes.
+        let canAutoStart = project.approval.approved;
+        if (!canAutoStart && project.activity.openNotes === 0 && deps.brandsFor) {
+          const lookup = await deps.brandsFor(userId);
+          const brand = resolveProjectBrand(name, project.storyboard, lookup);
+          const entry = brand ? lookup.brands.find((b) => b.slug === brand.slug) : undefined;
+          if (entry?.autoApprove) canAutoStart = true;
+        }
+        const refused = valid() ?? (canAutoStart ? null : ({ t: 'approval_required' } as const));
         if (refused || project.kind !== 'shots') return refused;
         // The paid voice is billed to the user's own key; say so now, not after the render has started.
         return paidVoiceRefusal(userId, project);

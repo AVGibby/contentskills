@@ -5,6 +5,7 @@ import type { ObjectStorage } from '@contentskills/storage';
 import { existsSync } from 'node:fs';
 import { copyFile, cp, readdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import { evaluateAutoApproveChecks, resolveAutoApproveBrand, type MeasureLufs } from './auto-approve';
 import { runCarouselJob } from './carousel';
 import { commandsFor, STYLE_REFERENCE } from './commands';
 import type { RunCommand } from './run-command';
@@ -39,6 +40,8 @@ export interface JobDeps {
   extraEnv?: Record<string, string>;
   /** Abort signal used when a user cancels an actively running job from the render queue. */
   signal?: AbortSignal;
+  /** Optional loudness probe override for tests; defaults to FFmpeg ebur128. */
+  measureLufs?: MeasureLufs;
   log: { info: (details: object, message: string) => void; error: (details: object, message: string) => void };
 }
 
@@ -128,13 +131,17 @@ async function runClaimed(deps: JobDeps, job: Selectable<JobsTable>): Promise<vo
   const strange = badThemeName(checked.storyboard);
   if (strange) return void (await finish('failed', { error: `"${strange.slice(0, 60)}" is not a theme name. Use a theme's id, such as "glass".` }));
 
+  const autoApproveBrand = await resolveAutoApproveBrand(db, deps.storage, row.owner_id, row.name, checked.storyboard);
+  const alreadyApproved = row.approved_revision !== null && (row.approved_revision === job.revision || row.made_at !== null);
   const project = {
     id: row.id,
     ownerId: row.owner_id,
     name: row.name,
     storyboard: checked.storyboard,
     plan: checked.plan ?? null,
-    approved: row.approved_revision !== null && (row.approved_revision === job.revision || row.made_at !== null),
+    // Allow an auto-approve brand's make job to render into the scratch folder; DB approval is only
+    // recorded after rendering succeeds AND all brand quality checks pass.
+    approved: alreadyApproved || Boolean(autoApproveBrand && job.kind === 'make'),
   };
 
   let workspace: Workspace | null = null;
@@ -258,7 +265,6 @@ async function runClaimed(deps: JobDeps, job: Selectable<JobsTable>): Promise<vo
     // quality check is still worth looking at.
     const files = await collectOutputs(deps, project, workspace);
     if (deps.timings) output += timingsReport(laps, Date.now(), (laps[0]?.at ?? 0) - new Date(job.created_at).getTime());
-    const log = tidy(output, deps.pipelineDir, project.name).slice(-LOG_TAIL);
 
     await syncReview(deps, project.id, workspace);
 
@@ -284,11 +290,55 @@ async function runClaimed(deps: JobDeps, job: Selectable<JobsTable>): Promise<vo
     if (job.kind === 'make' && files.includes('out/cut.mp4')) {
       await db.updateTable('projects').set({ made_at: new Date() }).where('id', '=', project.id).where('made_at', 'is', null).execute();
     }
+
+    // Native per-brand auto-approve: when a brand's auto_approve toggle is on and a render job succeeds,
+    // evaluate the brand's quality checks and automatically approve as 'system' (logging timestamp, revision,
+    // approver='system', and check results). A video that fails stays unapproved and flagged.
+    if (exitCode === 0 && autoApproveBrand && ['make', 'lean', 'combine', 'qa'].includes(job.kind)) {
+      const check = await evaluateAutoApproveChecks({
+        brandSlug: autoApproveBrand.slug,
+        workspaceDir: workspace.dir,
+        files,
+        output,
+        measureLufs: deps.measureLufs,
+      });
+      if (check.passed) {
+        const approvedAt = new Date();
+        await db
+          .updateTable('projects')
+          .set({ approved_revision: job.revision, approved_at: approvedAt, approved_by: 'system' })
+          .where('id', '=', project.id)
+          .execute();
+        await db
+          .insertInto('approval_log')
+          .values({
+            owner_id: row.owner_id,
+            project_id: project.id,
+            brand_slug: autoApproveBrand.slug,
+            revision: job.revision,
+            approver: 'system',
+            checks: json(check.checks),
+            approved_at: approvedAt,
+          })
+          .execute();
+        output += `\nAuto-approved by system (brand: ${autoApproveBrand.slug}, revision ${job.revision}, ${approvedAt.toISOString()}).\n`;
+        deps.log.info(
+          { jobId, project: project.name, brand: autoApproveBrand.slug, revision: job.revision, approver: 'system', approvedAt: approvedAt.toISOString(), checks: check.checks },
+          'auto-approved project',
+        );
+      } else {
+        output += `\nAuto-approve check failed (${autoApproveBrand.slug}): ${check.reason ?? 'Quality check did not pass.'}\n`;
+        deps.log.info({ jobId, project: project.name, brand: autoApproveBrand.slug, revision: job.revision, checks: check.checks, reason: check.reason }, 'auto-approve check failed');
+        exitCode = 1;
+      }
+    }
+
+    const finalLog = tidy(output, deps.pipelineDir, project.name).slice(-LOG_TAIL);
     if (exitCode === 0) {
-      await finish('succeeded', { files, log });
+      await finish('succeeded', { files, log: finalLog });
     } else {
-      const lastLines = log.trim().split('\n').slice(-12).join('\n');
-      await finish('failed', { files, log, error: lastLines || `The job stopped with exit code ${exitCode}.` });
+      const lastLines = finalLog.trim().split('\n').slice(-12).join('\n');
+      await finish('failed', { files, log: finalLog, error: lastLines || `The job stopped with exit code ${exitCode}.` });
     }
     deps.log.info({ jobId, kind: job.kind, exitCode, files: files.length }, 'job finished');
   } catch (error) {

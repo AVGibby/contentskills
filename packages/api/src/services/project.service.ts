@@ -48,8 +48,8 @@ export interface ProjectService {
  * Approval is needed once, before the first video. A storyboard change before
  * then needs a new approval; after it, edits from the user's notes need none.
  */
-export function approvalOf(record: Pick<ProjectRecord, 'revision' | 'approvedRevision' | 'approvedAt' | 'madeAt'>): Approval {
-  const base = { approvedRevision: record.approvedRevision, approvedAt: record.approvedAt };
+export function approvalOf(record: Pick<ProjectRecord, 'revision' | 'approvedRevision' | 'approvedAt' | 'approvedBy' | 'madeAt'>): Approval {
+  const base = { approvedRevision: record.approvedRevision, approvedAt: record.approvedAt, approvedBy: record.approvedBy };
   if (record.approvedRevision === null) return { state: 'none', approved: false, ...base };
   if (record.approvedRevision === record.revision) return { state: 'approved', approved: true, ...base };
   if (record.madeAt) return { state: 'editing', approved: true, ...base };
@@ -214,7 +214,11 @@ export function makeProjectService(deps: {
       if (problems.length > 0) return { t: 'not_valid', problems };
       // As upstream: a storyboard with the user's own unanswered notes on it is not ready to sign off.
       if (await deps.hasOpenStoryboardNotes?.(current.id)) return { t: 'open_notes' };
-      const saved = await store.setApproval(userId, name, { revision, at: new Date().toISOString() });
+      const saved = await store.setApproval(userId, name, {
+        revision,
+        at: new Date().toISOString(),
+        by: options?.isHuman === false ? 'agent' : 'user',
+      });
       return saved ? detail(userId, saved) : { t: 'not_found' };
     },
 

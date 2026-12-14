@@ -45,6 +45,7 @@ export interface ProjectsTable {
   last_mark: Generated<number>;
   approved_revision: number | null;
   approved_at: ColumnType<Date | null, Date | string | null | undefined, Date | string | null>;
+  approved_by: string | null;
   made_at: ColumnType<Date | null, Date | string | null | undefined, Date | string | null>;
   finished_at: ColumnType<Date | null, Date | string | null | undefined, Date | string | null>;
   archived_at: ColumnType<Date | null, Date | string | null | undefined, Date | string | null>;
@@ -210,7 +211,19 @@ export interface UserStylesTable {
   updated_at: Timestamp;
 }
 
+export interface ApprovalLogTable {
+  id: Generated<string>;
+  owner_id: string;
+  project_id: string;
+  brand_slug: string | null;
+  revision: number;
+  approver: string;
+  checks: ColumnType<JsonObject, string | undefined, string>;
+  approved_at: Timestamp;
+}
+
 export interface Database {
+  approval_log: ApprovalLogTable;
   brands: BrandsTable;
   user_styles: UserStylesTable;
   brand_files: BrandFilesTable;

@@ -46,14 +46,19 @@ const EMPTY_ATTENTION: BrandAttention = {
   hasAttention: false,
 };
 
-/** Groups active (non-archived) projects by brand slug into actionable priority buckets matching videoState(), excluding projects already delivered in Brand Studio. */
-function summarizeBrandAttention(projects: ProjectSummary[] | undefined, deliveredByBrand: Map<string, Set<string>>): Map<string, BrandAttention> {
+/** Groups active (non-archived) projects by brand slug into actionable priority buckets matching videoState(), excluding projects already delivered in Brand Studio or covered by native per-brand auto-approve. */
+function summarizeBrandAttention(
+  projects: ProjectSummary[] | undefined,
+  deliveredByBrand: Map<string, Set<string>>,
+  autoApproveBrands: Set<string>,
+): Map<string, BrandAttention> {
   const map = new Map<string, BrandAttention>();
   if (!projects) return map;
   for (const project of projects) {
     if (project.archivedAt || !project.brand?.slug) continue;
     const slug = project.brand.slug;
     const delivered = deliveredByBrand.get(slug)?.has(project.name) ?? false;
+    const autoApprove = autoApproveBrands.has(slug);
     let entry = map.get(slug);
     if (!entry) {
       entry = { needsApproval: [], failed: [], openNotes: [], readyToWatch: [], rendering: [], hasAttention: false };
@@ -74,7 +79,7 @@ function summarizeBrandAttention(projects: ProjectSummary[] | undefined, deliver
     } else if (project.madeAt) {
       entry.readyToWatch.push(project);
       entry.hasAttention = true;
-    } else if (project.approval.state !== 'approved' && project.title) {
+    } else if (!autoApprove && project.approval.state !== 'approved' && project.title) {
       entry.needsApproval.push(project);
       entry.hasAttention = true;
     }
@@ -385,7 +390,14 @@ export function BrandsList() {
     }
     return map;
   }, [list.data?.brands]);
-  const attentionByBrand = useMemo(() => summarizeBrandAttention(projects.data, deliveredByBrand), [projects.data, deliveredByBrand]);
+  const autoApproveBrands = useMemo(
+    () => new Set((list.data?.brands ?? []).filter((brand) => brand.autoApprove).map((brand) => brand.slug)),
+    [list.data?.brands],
+  );
+  const attentionByBrand = useMemo(
+    () => summarizeBrandAttention(projects.data, deliveredByBrand, autoApproveBrands),
+    [projects.data, deliveredByBrand, autoApproveBrands],
+  );
   const brands = useMemo(() => {
     const raw = list.data?.brands ?? [];
     return raw
@@ -556,10 +568,10 @@ export function BrandsList() {
         {autoApproveConfirm && (
           <Stack gap="sm">
             <Text size="sm" c="dimmed">
-              This lets <strong>{autoApproveConfirm.displayName}</strong>’s agent approve storyboards and mark rendered videos finished automatically without waiting for your manual sign-off.
+              Videos for <strong>{autoApproveConfirm.displayName}</strong> that pass its quality checks will be approved automatically by the system as soon as rendering finishes (no manual “needs approval” flag). Any video that fails its checks stays unapproved and flagged.
             </Text>
             <Text size="sm" c="dimmed">
-              Only <strong>{autoApproveConfirm.displayName}</strong> is affected — all other brands remain strictly human-approved. You can turn this off at any time.
+              Approval never triggers posting. Only <strong>{autoApproveConfirm.displayName}</strong> is affected — all other brands remain strictly human-approved. You can turn this off at any time.
             </Text>
             <Group justify="flex-end" mt="xs">
               <Button variant="default" onClick={() => setAutoApproveConfirm(null)} disabled={setAutoApprove.isPending}>

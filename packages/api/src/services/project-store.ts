@@ -12,6 +12,7 @@ export interface ProjectRecord {
   revision: number;
   approvedRevision: number | null;
   approvedAt: string | null;
+  approvedBy: string | null;
   madeAt: string | null;
   finishedAt: string | null;
   archivedAt: string | null;
@@ -50,7 +51,7 @@ export interface ProjectStore {
    * else saved first.
    */
   saveStoryboard(ownerId: string, name: string, from: number, next: { storyboard: JsonObject; plan: JsonObject | null; source: string }): Promise<ProjectRecord | null>;
-  setApproval(ownerId: string, name: string, approval: { revision: number; at: string } | null): Promise<ProjectRecord | null>;
+  setApproval(ownerId: string, name: string, approval: { revision: number; at: string; by?: 'user' | 'agent' | 'system' } | null): Promise<ProjectRecord | null>;
   setFinished(ownerId: string, name: string, at: string | null): Promise<ProjectRecord | null>;
   listRevisions(projectId: string): Promise<Omit<RevisionRecord, 'storyboard' | 'plan'>[]>;
   getRevision(projectId: string, revision: number): Promise<RevisionRecord | null>;
@@ -67,6 +68,7 @@ const toRecord = (row: Selectable<ProjectsTable>): ProjectRecord => ({
   revision: row.revision,
   approvedRevision: row.approved_revision,
   approvedAt: row.approved_at ? iso(row.approved_at) : null,
+  approvedBy: row.approved_by ?? null,
   madeAt: row.made_at ? iso(row.made_at) : null,
   finishedAt: row.finished_at ? iso(row.finished_at) : null,
   archivedAt: row.archived_at ? iso(row.archived_at) : null,
@@ -181,7 +183,11 @@ export function makeProjectStore(db: Db): ProjectStore {
     async setApproval(ownerId, name, approval) {
       const row = await db
         .updateTable('projects')
-        .set({ approved_revision: approval?.revision ?? null, approved_at: approval?.at ?? null })
+        .set({
+          approved_revision: approval?.revision ?? null,
+          approved_at: approval?.at ?? null,
+          approved_by: approval ? (approval.by ?? 'user') : null,
+        })
         .where('owner_id', '=', ownerId)
         .where('name', '=', name)
         .returningAll()

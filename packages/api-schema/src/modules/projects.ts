@@ -31,6 +31,7 @@ export const Approval = Type.Object({
   approved: Type.Boolean(),
   approvedRevision: Nullable(Type.Integer()),
   approvedAt: Nullable(Timestamp),
+  approvedBy: Type.Optional(Nullable(Type.String())),
 });
 export type Approval = Static<typeof Approval>;
 

@@ -330,5 +330,11 @@ describe('the Brand Studio', () => {
     expect(byName.get('nsm-ep007-de')).toBe('north-star-media');
     expect(byName.get('pcj-otter-01')).toBe('paws-claws-and-jaws');
     expect(byName.get('abc-ambiguous-01')).toBeNull();
+
+    // Brands with autoApprove enabled can start make without manual approval; manual brands still return 409.
+    expect((await h.api.jobs.start({ params: { name: 'nsm-ep007-de' }, body: { kind: 'make' } })).status).toBe(409);
+    expect((await h.api.brand.setAutoApprove({ params: { slug: 'north-star-media' }, body: { enabled: true } })).ok).toBe(true);
+    expect((await h.api.jobs.start({ params: { name: 'nsm-ep007-de' }, body: { kind: 'make' } })).ok).toBe(true);
+    expect((await h.api.jobs.start({ params: { name: 'pcj-otter-01' }, body: { kind: 'make' } })).status).toBe(409);
   });
 });
