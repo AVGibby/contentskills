@@ -2,6 +2,11 @@
 
 All notable local changes to this fork (`AVGibby/contentskills`) on top of `upstream/main` (`9db6bf1`) are recorded here.
 
+## [2026-12-14] — Bite-Sized Finance Disclaimer End Card (`feat/bsf-disclaimer-end-card`, `7cca098`, REQ-002) — Merged to `main`
+- Added swappable 11-channel disclaimer lookup table (`settings/bsf-disclaimers.json`) covering `en`, `es`, `pt`, `zh` (Simplified), `zh-TW` (Traditional, `@BiteSizedFinanceTW`), `de`, `fr`, `ja`, `ko`, `hi`, and `ar`; edits take effect on the next export with no template rebuild or server restart.
+- Added automatic 3.2-second high-contrast disclaimer end-card renderer and FFmpeg concat appender (`pipeline/bsf-disclaimer.mjs`) with Chrome offline rendering, RTL support for Arabic, anti-orphan wrapping across all scripts, and `disclaimer-card.json` audit output.
+- Wired automatic attachment into `pipeline/make.mjs` (before QA) and `pipeline/lean-make.mjs` for every `bitesizedfinance` export, with 5 unit + real Chrome/FFmpeg end-to-end tests (`pipeline/bsf-disclaimer.test.mjs`).
+
 ## [2026-12-14] — Native Post-Render Auto-Approve & Audit Log (`feat/native-auto-approve`, `b2a3e6d`, REQ-001) — Merged to `main`
 - Added `projects.approved_by` and append-only `approval_log` migration (`supabase/migrations/20261214000000_auto_approval_log.sql`).
 - Allowed valid storyboards (0 problems, 0 open notes) of `auto_approve = true` brands to start `make` without a manual approval or bot `approve_project` step (`packages/api/src/services/job.service.ts`).
