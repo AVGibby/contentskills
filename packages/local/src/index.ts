@@ -167,7 +167,7 @@ const baseJobDeps = {
   cacheDir: join(pipelineDir, '.worker-cache'),
   runCommand: runPipelineCommand,
   secretsKey: identity.secretsKey,
-  commandTimeoutMs: Number(process.env.JOB_TIMEOUT_MINUTES ?? 45) * 60_000,
+  commandTimeoutMs: Number(process.env.JOB_TIMEOUT_MINUTES ?? 180) * 60_000,
   allowThemePython: true,
   // JOB_TIMINGS=true npm start: each job's log ends with how long every step took.
   timings: process.env.JOB_TIMINGS === 'true',

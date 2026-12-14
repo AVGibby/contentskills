@@ -8,11 +8,28 @@ import {start} from '../dashboard/serve.mjs';
 import {guardBrowser, guardPage} from './net-guard.mjs';
 import {browserBinary} from './tools.mjs';
 
+const TRANSIENT_CHROME = /Could not connect to Chrome|Chrome did not start|Chrome exited before it was ready|Chrome did not answer Page\.navigate|The draft did not finish loading/i;
+
 /**
  * @returns {evaluate(js), screenshot() -> Buffer (JPEG, or PNG with alpha when `transparent`), close()}
  * The page is the draft player in render mode: window.draft.seek(t) and window.draft.view(shot, n).
  */
-export async function openDraft(project, {width, height, scale = 1, cut = 'all', transparent = false, captions = undefined}) {
+export async function openDraft(project, options) {
+  let lastError;
+  for (let attempt = 1; attempt <= 3; attempt++) {
+    try {
+      return await openDraftOnce(project, options);
+    } catch (error) {
+      lastError = error;
+      if (attempt >= 3 || !TRANSIENT_CHROME.test(error?.message ?? '')) throw error;
+      console.warn(`Chrome draft load failed (attempt ${attempt}/3): ${error.message} — retrying…`);
+      await new Promise(r => setTimeout(r, 1500));
+    }
+  }
+  throw lastError;
+}
+
+async function openDraftOnce(project, {width, height, scale = 1, cut = 'all', transparent = false, captions = undefined}) {
   const {server, port} = await start(0), guard = await guardBrowser({ownPort: port});
   const profile = mkdtempSync(join(tmpdir(), 'faceless-chrome-'));
   const chrome = spawn(browserBinary(), ['--headless', '--remote-debugging-port=0', '--hide-scrollbars', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--no-first-run', ...guard.flags, `--user-data-dir=${profile}`, 'about:blank'], {stdio: ['ignore', 'ignore', 'pipe']});

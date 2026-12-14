@@ -20,7 +20,7 @@ const env = readEnv({
   // Opens users' own sealed keys (their ElevenLabs key) for their own jobs. Same value as the API's.
   SECRETS_KEY: { required: false },
   // The longest one job step may run, in minutes.
-  JOB_TIMEOUT_MINUTES: { required: false, default: '45' },
+  JOB_TIMEOUT_MINUTES: { required: false, default: '180' },
   // A checkout of the open-source repo with `npm run setup` done. In the image it is baked in.
   PIPELINE_DIR: { required: false, default: '../../.pipeline' },
   WORKER_CACHE_DIR: { required: false, default: '../../.pipeline/.worker-cache' },

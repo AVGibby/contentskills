@@ -59,8 +59,11 @@ async function drawFrames({wanted, keys, store, open, shoot, layers = () => ['']
     if (todo.length) {
       const workers = Math.max(1, Math.min(jobs, Math.ceil(todo.length / 20))), share = Math.ceil(todo.length / workers);
       const report = () => { if (!quiet) process.stdout.write(`\r  drawing ${done}/${todo.length}`); };
-      await Promise.all(Array.from({length: workers}, async (_, w) => {
-        const mine = todo.slice(w * share, (w + 1) * share), draft = await open(); drafts.push(draft);
+      // Open and navigate all Chrome workers before starting heavy SwiftShader drawing so active rendering
+      // never starves another worker's Page.navigate / WebGL initialization.
+      for (let w = 0; w < workers; w++) drafts.push(await open());
+      await Promise.all(drafts.map(async (draft, w) => {
+        const mine = todo.slice(w * share, (w + 1) * share);
         for (const frame of mine) {
           const pictures = await shoot(draft, frame);
           for (const [layer, data] of Object.entries(pictures)) store.put(keys[frame], data, layer);
