@@ -1,7 +1,7 @@
 # ContentSkills Code Chat Notes
 
-Last updated: 2026-12-14  
-Repo: `D:\Dev\contentskills` · Remote `origin`: `https://AVGibby@github.com/AVGibby/contentskills.git` · `upstream`: `https://github.com/blotato/contentskills`
+Last updated: 2026-12-16  
+Repo: `D:\Dev\contentskills` · Remote `origin`: `https://github.com/gibbydevelopments/contentskills.git` · `upstream`: `https://github.com/blotato/contentskills`
 
 - **Merged history:** See `docs/CHANGELOG.md` (do not duplicate merged entries here).
 - **Working docs:**

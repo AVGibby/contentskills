@@ -1,6 +1,11 @@
 # ContentSkills Changelog
 
-All notable local changes to this fork (`AVGibby/contentskills`) on top of `upstream/main` (`9db6bf1`) are recorded here.
+All notable local changes to this fork (`gibbydevelopments/contentskills`) on top of `upstream/main` (`9db6bf1`) are recorded here.
+
+## [2026-12-16] — Upstream Sync (`update/upstream-2026-12-16`, `25b58d6`) — Merged to `main`
+- Synced 9 upstream commits (`e964eaf..003a60a`): 13 new 3D edit effects (`library/_shared/edit-fx/3d/*.js` + clips/sheets), unified Effects tab in `packages/web/src/app/(app)/library/[...slug]/theme-view.tsx`, and 5 new platform walkthrough skills (`skills/automate-*/SKILL.md`).
+- Added private theme custom caption-style support (`packages/api/src/lib/caption-styles.ts`, `theme-file.service.ts`, `packages/library/src/custom-theme.ts`), storyboard player audio/SFX playback (`packages/preview/static/storyboard-player.html`), frame-rate-preserving trims (`pipeline/trim.mjs`), and loud-voice SFX mix fix (`pipeline/sounds.py`).
+- Resolved the single generated-file conflict in `packages/library/src/catalog.gen.json` via `npm run library:build` (3,079 items); verified our machine-wide render lock (`pipeline/trim.mjs`), Brand Studio, auto-approve, and BSF disclaimer end card stayed intact.
 
 ## [2026-12-14] — Bite-Sized Finance Disclaimer End Card (`feat/bsf-disclaimer-end-card`, `7cca098`, REQ-002) — Merged to `main`
 - Added swappable 11-channel disclaimer lookup table (`settings/bsf-disclaimers.json`) covering `en`, `es`, `pt`, `zh` (Simplified), `zh-TW` (Traditional, `@BiteSizedFinanceTW`), `de`, `fr`, `ja`, `ko`, `hi`, and `ar`; edits take effect on the next export with no template rebuild or server restart.
